@@ -58,10 +58,14 @@ async function write(key, value) {
   }
   const client = await table();
   const old = await get(partitionKey, "manifest");
-  for (let i = 0; i < parts.length; i++) await client.upsertEntity({ partitionKey, rowKey: `${version}-${i}`, data: parts[i] }, "Replace");
+  // Bound concurrent uploads and publish only after every chunk succeeds.
+  for (let i = 0; i < parts.length; i += 8) {
+    await Promise.all(parts.slice(i, i + 8).map((data, offset) =>
+      client.upsertEntity({ partitionKey, rowKey: version + "-" + (i + offset), data }, "Replace")));
+  }
   await client.upsertEntity({ partitionKey, rowKey: "manifest", version, count: parts.length, savedAt: new Date().toISOString() }, "Replace");
   // Old versions are retained briefly so readers with an earlier manifest can finish.
-  if (old) for await (const entity of client.listEntities({ queryOptions: { filter: `PartitionKey eq '${partitionKey}'` } })) {
+  if (old) for await (const entity of client.listEntities({ queryOptions: { select:["RowKey","Timestamp"], filter: `PartitionKey eq '${partitionKey}'` } })) {
     if (entity.rowKey !== "manifest" && !entity.rowKey.startsWith(version) && Date.now() - new Date(entity.timestamp).getTime() > 3600000) await client.deleteEntity(partitionKey, entity.rowKey).catch(() => {});
   }
 }
