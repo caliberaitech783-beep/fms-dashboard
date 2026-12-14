@@ -1,4 +1,5 @@
-import { applyEquipmentMaster } from "./equipmentRosterService";
+import { equipmentMasterService } from "./equipmentMasterService";
+import { equipmentFleet } from "./equipmentRosterService";
 import { DASHBOARD_SITES, dashboardSiteId } from "../constants/sites";
 import { fetchSelectedOemFleet } from "./adapters/volvoRfmsAdapter";
 import { getAuthSession } from "../auth/sessionService";
@@ -45,16 +46,21 @@ export function getPortalData(company = "All"): Promise<PortalData> {
   if (pending) return pending;
   const promise = loadPortalData(company);
   portalRequests.set(key, promise);
-  void promise.finally(() => { if (portalRequests.get(key) === promise) portalRequests.delete(key); }).catch(() => undefined);
+  const evict = () => { if (portalRequests.get(key) === promise) portalRequests.delete(key); };
+  // Reuse the fleet across quick local filter changes. Refresh clears it immediately.
+  void promise.then(() => setTimeout(evict, 30_000), evict);
   return promise;
 }
 async function loadPortalData(company: string): Promise<PortalData> {
-  const selected = await fetchSelectedOemFleet(company);
+  const [selected, master] = await Promise.all([
+    fetchSelectedOemFleet(company),
+    equipmentMasterService.fleet(),
+  ]);
   const [vehicles, records] = await Promise.all([
     selected ? Promise.resolve(selected.vehicles) : apiClient.fleet.fetchVehicles(),
     selected ? Promise.resolve(selected.records) : apiClient.fleet.fetchTelemetry(),
   ]);
-  const normalizedVehicles = (await applyEquipmentMaster(vehicles, company)).map(normalizeVehicleModel);
+  const normalizedVehicles = equipmentFleet(vehicles, master, company).map(normalizeVehicleModel);
   const normalizedVehicleById = new Map(normalizedVehicles.map((vehicle) => [vehicle.id, vehicle]));
   const normalizedRecords = records.filter(record => normalizedVehicleById.has(record.vehicleId)).map((record) => {
     const vehicle = normalizedVehicleById.get(record.vehicleId);
