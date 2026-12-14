@@ -16,7 +16,7 @@ import type { DashboardFilters, Report } from "../../types/fleet";
 import type { ReportView } from "../../types/reportCategories";
 import type { ReportPreview, ReportType } from "../../types/reports";
 import { reportService } from "../../services/reportService";
-import { formatDateTime, makeCsvFileName, titleCase } from "../../utils/formatters";
+import { formatElapsedSeconds, formatDateTime, makeCsvFileName, titleCase } from "../../utils/formatters";
 import { visibleReportColumns } from "../../utils/reportColumns";
 import {
   emptyReportExplorerState,
@@ -117,6 +117,7 @@ export function ReportsDashboard({
   const [previewRequestKey, setPreviewRequestKey] = useState(0);
   const [preview, setPreview] = useState<ReportPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const manualGenerationRef = useRef(false);
   const previewSelectionRef = useRef("");
   const [busyReportType, setBusyReportType] = useState<ReportType | null>(null);
@@ -158,6 +159,7 @@ export function ReportsDashboard({
   const activeReport = visibleCategoryViews
     .flatMap((entry) => entry.reports)
     .find((report) => report.item.route === activeItem?.route);
+  const canPreview = Boolean(activeItem && activeReport);
   const selectedReport = activeItem?.reportType ?? "Daily Fuel Consumption Report";
   const needsDailyFilters = selectedReport === "LiuGong Report" && (filters.company !== "LiuGong" || filters.shift !== "All" || filters.timeFrom !== "00:00" || filters.timeTo !== "23:59");
   useEffect(() => {
@@ -201,51 +203,59 @@ export function ReportsDashboard({
 
   useEffect(() => {
     if (needsDailyFilters) return;
-    if (!activeItem || !activeReport) {
+    if (!canPreview) {
+      setBusyReportType(null);
       setPreview(null);
       setPreviewLoading(false);
       return;
     }
 
     let mounted = true;
+    let poll: number | undefined;
+    let frame: number | undefined;
     const forceRefresh = manualGenerationRef.current;
     manualGenerationRef.current = false;
     const selection = JSON.stringify([selectedReport, filters]);
     if (previewSelectionRef.current !== selection) setPreview(null);
     previewSelectionRef.current = selection;
+    const requestedAt = new Date();
     const startedAt = performance.now();
+    setElapsedMs(0);
     setPreviewLoading(true);
-    reportService.getReportPreview(selectedReport, filters, { forceRefresh })
-      .then((result) => {
-        if (mounted) {
-          setPreview(result);
-          setPreviewLoading(false);
-          setBusyReportType(null);
-          timingCompleteRef.current?.(result.processing ? "Shift report is being collected" : result.error ? "Report unavailable" : result.rows.length ? "Report loaded" : "No report data for these filters", performance.now() - startedAt);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setPreview(null);
-          setPreviewLoading(false);
-          setBusyReportType(null);
-          timingCompleteRef.current?.("Report failed", performance.now() - startedAt);
-        }
+    const clock = window.setInterval(() => setElapsedMs(performance.now() - startedAt), 500);
+    const finish = (message: string) => {
+      window.clearInterval(clock);
+      setPreviewLoading(false);
+      setBusyReportType(null);
+      // Allow the rendered table to paint before reporting end-to-end elapsed time.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => timingCompleteRef.current?.(message, performance.now() - startedAt));
       });
-
+    };
+    const load = async (refresh: boolean) => {
+      try {
+        const result = await reportService.getReportPreview(selectedReport, filters, { forceRefresh: refresh, requestedAt });
+        if (!mounted) return;
+        setPreview(result);
+        if (result.processing) {
+          poll = window.setTimeout(() => void load(false), 5000);
+          return;
+        }
+        finish(result.error ? "Report unavailable" : result.rows.length ? "Report loaded" : "No report data for these filters");
+      } catch {
+        if (!mounted) return;
+        setPreview(null);
+        finish("Report failed");
+      }
+    };
+    void load(forceRefresh);
     return () => {
       mounted = false;
+      window.clearInterval(clock);
+      window.clearTimeout(poll);
+      if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [activeItem, activeReport, filters, previewRequestKey, refreshKey, selectedReport, needsDailyFilters]);
-
-  useEffect(() => {
-    if (!preview?.processing) return;
-    const timer = window.setTimeout(() => {
-      manualGenerationRef.current = true;
-      setPreviewRequestKey(current => current + 1);
-    }, 30000);
-    return () => window.clearTimeout(timer);
-  }, [preview]);
+  }, [canPreview, filters, previewRequestKey, refreshKey, selectedReport, needsDailyFilters]);
 
   useEffect(() => {
     setExplorerState({
@@ -496,7 +506,7 @@ export function ReportsDashboard({
       />
     );
   } else if (activeCategory && activeCategoryView && activeItem && activeReport) {
-    const isWaiting = activeReport.status === "queued" || activeReport.status === "processing";
+    const isWaiting = previewLoading || activeReport.status === "queued" || activeReport.status === "processing";
     pageContent = (
       <div className="space-y-6">
         <ReportBreadcrumb
@@ -528,7 +538,7 @@ export function ReportsDashboard({
 
         <Panel
           title={selectedReport}
-          subtitle={preview ? `Preview generated ${formatDateTime(preview.generatedAt)}` : "Generating preview"}
+          subtitle={previewLoading ? `Loading report · ${formatElapsedSeconds(elapsedMs)} elapsed` : preview ? `Preview generated ${formatDateTime(preview.generatedAt)}` : "Generating preview"}
           actions={
             <div className="flex flex-wrap items-end gap-2">
               {preview && !previewLoading && (
@@ -578,7 +588,7 @@ export function ReportsDashboard({
             </div>
           }
         >
-          {previewLoading && preview && <p role="status" className="mb-3 text-sm text-coal-500">Refreshing report. The previous generated result remains visible until the update finishes.</p>}
+          {previewLoading && preview && !preview.processing && <p role="status" className="mb-3 text-sm text-coal-500">Refreshing report. The previous generated result remains visible until the update finishes.</p>}
           {!preview ? (
             <LoadingState />
           ) : selectedReport === "Driverwise Standstill Tracking" && preview.period && preview.oem !== "LiuGong" ? (

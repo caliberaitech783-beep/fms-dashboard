@@ -82,7 +82,7 @@ export function formatElapsedSeconds(milliseconds: number): string {
   const seconds = Math.max(0, milliseconds) / 1000;
 
   if (seconds < 1) {
-    return "0 sec";
+    return seconds < 0.001 ? "<1 ms" : `${Math.round(milliseconds)} ms`;
   }
 
   if (seconds < 10) {
