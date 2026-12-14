@@ -131,6 +131,7 @@ jobs:
             --name cmll-fms-api-b3-783 \
             --resource-group "$resource_group" \
             --settings \
+              "AzureWebJobs.liugongDailySync.Disabled=false" \
               "AzureWebJobs.volvoReportCollector.Disabled=false" \
               "AzureWebJobs.volvoScheduledSync.Disabled=false" \
               "VOLVO_SHARED_REQUEST_INTERVAL_MS=2000" \
@@ -180,6 +181,7 @@ jobs:
           done
 
       - name: Deploy Azure Function App
+        id: publish
         uses: Azure/functions-action@v1
         with:
           app-name: cmll-fms-api-b3-783
@@ -192,5 +194,6 @@ jobs:
         run: node scripts/verify-liugong-sync.js
 
       - name: Verify Volvo background collector
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         timeout-minutes: 4
         run: node scripts/verify-volvo-background.js

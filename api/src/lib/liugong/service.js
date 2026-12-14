@@ -52,7 +52,7 @@ async function post(path, body, authenticated = true) {
   const data = await response.json();
   if (!response.ok || Number(data.code) !== 200) {
     if (response.status === 401 || Number(data.code) === 401) expires = 0;
-    throw new Error(`LiuGong request failed (${response.status}).`);
+    throw Object.assign(new Error("LiuGong request failed"), {code: Number(data.code) || response.status});
   }
   return data;
 }
@@ -68,38 +68,51 @@ async function synchronize(options = {}) {
     expires = Date.now() + 11 * 3600000;
     await pause();
   }
-  const startTime = Date.parse(`${day(new Date(now.getTime()-6*86400000))}T00:00:00+05:30`);
+  // DailyData partitions by UTC date. Re-read the rolling fortnight even after bootstrap
+  // so a prolonged outage or late OEM publication repairs itself.
+  const startTime = Date.parse(day(new Date(now.getTime() - 13 * 86400000)) + "T00:00:00Z");
+  const firstDate = new Date(startTime).toISOString().slice(0,10);
   let updated = 0;
   const failures = [];
+  const reasons = {};
   for (const m of options.fleet || fleet) {
     try {
-    const prior = await storage.loadSnapshot(m.serialNumber);
-    const fresh = [];
-    // Bootstrap two seven-day windows; subsequent runs refresh the latest week.
-    const windows = prior?.payload?.bootstrapComplete ? [[startTime, now.getTime()]] : [
-      [startTime - 7 * 86400000, startTime - 1], [startTime, now.getTime()],
-    ];
-    for (const [from, to] of windows) {
-      const data = await request("/open/v2/getDailyData", { deviceList: [m.serialNumber], startTime: from, endTime: to });
-      fresh.push(...rowsFrom(data).map(normalizeDaily).filter(Boolean));
-      await pause();
+      const data = await request("/open/v2/getDailyData", {
+        deviceList: [m.serialNumber], startTime, endTime: now.getTime(),
+      });
+      const fresh = rowsFrom(data)
+        .filter(row => !row.public?.overallUnitSn || row.public.overallUnitSn === m.serialNumber)
+        .map(normalizeDaily)
+        .filter(row => row && row.date >= firstDate && row.date <= day(now) && hasReading(row));
+      if (!fresh.length) throw Object.assign(new Error("No readings"), {code:"empty"});
+      const prior = await storage.loadSnapshot(m.serialNumber);
+      const byDate = new Map((prior?.payload?.rows || []).map(r => [r.date, r]));
+      for (const row of fresh) {
+        const previous = byDate.get(row.date);
+        if (previous) for (const field of metrics) row[field] ??= previous[field] ?? null;
+        byDate.set(row.date, row);
+      }
+      const rows = [...byDate.values()].sort((a,b) => a.date.localeCompare(b.date)).slice(-90);
+      await storage.saveSnapshot(m.serialNumber, { rows, bootstrapComplete: true }, { fetchedAt: now.toISOString(), recordCount: rows.length });
+      updated++;
+    } catch (error) {
+      failures.push(m.serialNumber);
+      const reason = error.code || error.statusCode || error.name;
+      reasons[reason] = (reasons[reason] || 0) + 1;
     }
-    const byDate = new Map((prior?.payload?.rows || []).map(r => [r.date, r]));
-    for (const row of fresh) byDate.set(row.date, row);
-    const rows = [...byDate.values()].sort((a,b) => a.date.localeCompare(b.date)).slice(-90);
-    await storage.saveSnapshot(m.serialNumber, { rows, bootstrapComplete: true }, { fetchedAt: now.toISOString(), recordCount: rows.length });
-    updated++;
-    } catch { failures.push(m.serialNumber); await pause(); }
+    await pause();
   }
-  return { configured: true, updated, failures };
+  return { configured: true, updated, failures, reasons };
 }
+const metrics = ["engineHours", "workingHours", "idleHours", "fuelLitres"];
+const hasReading = row => metrics.some(field => Number.isFinite(row[field]));
 async function report(from, to, storage = store, selectedFleet = fleet) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}-\d{2}$/.test(to || "") || from > to)
     throw Object.assign(new Error("Valid start and end dates are required."), { statusCode: 400 });
   const snapshots = await Promise.all(selectedFleet.map(m => storage.loadSnapshot(m.serialNumber)));
   return { generatedAt: new Date().toISOString(), vehicles: vehicles(selectedFleet),
     rows: selectedFleet.map((m,i) => { const snapshot = snapshots[i];
-      const rows = (snapshot?.payload?.rows || []).filter(r => r.date >= from && r.date <= to);
+      const rows = (snapshot?.payload?.rows || []).filter(r => r.date >= from && r.date <= to && hasReading(r));
       return { serialNumber: m.serialNumber, ...summarize(rows), daysReported: rows.length,
         lastSyncAt: snapshot?.fetchedAt || null }; }),
     notice: `${snapshots.some(s => s?.payload?.rows?.length) ? "" : "No saved readings yet. Backend daily synchronization is pending or failed. "}LiuGong daily totals only. Today may be incomplete. Missing days are not estimated; distance, km/L and driver data are unavailable. Historical coverage grows as daily data is collected.` };
