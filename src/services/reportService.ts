@@ -55,7 +55,7 @@ export const reportService = {
   async getReportPreview(
     reportType: ReportType,
     filters: DashboardFilters,
-    options: { forceRefresh?: boolean } = {},
+    options: { forceRefresh?: boolean; requestedAt?: Date } = {},
   ): Promise<ReportPreview> {
     if (reportType === "LiuGong Report") return fetchLiuGongReport(reportType, { ...filters, company: "LiuGong" });
     if (filters.company === "LiuGong" && ["Driverwise Standstill Tracking", "Daily Fuel Consumption Report", "Fuel Consumption Report", "Idle Time Report", "Running Time Report", "Utilization Report", "Vehicle Efficiency Report"].includes(reportType)) return fetchLiuGongReport(reportType, filters);
@@ -93,6 +93,8 @@ export const reportService = {
         previews.push(await fetchReport(selected, options));
       }
       }));
+      const pending = previews.find(item => item.processing);
+      if (pending && previews.length > 1) return { ...pending, period: undefined, rows: [], columns: [] };
       const valid = previews.filter((preview) => preview.period && !preview.error);
       if (!valid.length) return removeHiddenReportColumns(previews[0]);
       const preview = { ...valid[0], rows: valid.flatMap((item) => item.rows), summary: valid.length === 1 ? valid[0].summary : undefined };

@@ -5,7 +5,11 @@ function reportQuery(query) {
   for (const field of ["startTime", "stopTime"]) if (value[field] && !Number.isFinite(Date.parse(value[field]))) throw Object.assign(new Error("Invalid report time."), {statusCode:400});
   if (value.startTime && value.stopTime && (Date.parse(value.stopTime) <= Date.parse(value.startTime) || Date.parse(value.stopTime) - Date.parse(value.startTime) > 32 * 86400000)) throw Object.assign(new Error("Select a report period between zero and 31 days."), {statusCode:400});
   // Coalesce moving live cutoffs into five-minute buckets; returned periods retain the actual saved cutoff.
-  if (value.stopTime && Date.now() - Date.parse(value.stopTime) < 600000) value.stopTime = new Date(Math.floor(Math.min(Date.parse(value.stopTime), Date.now()) / 300000) * 300000).toISOString();
+  if (value.stopTime && Date.now() - Date.parse(value.stopTime) < 600000) {
+    const cutoff = Math.min(Date.parse(value.stopTime), Date.now());
+    const bucket = Math.floor(cutoff / 300000) * 300000;
+    value.stopTime = new Date(value.startTime && bucket <= Date.parse(value.startTime) ? cutoff : bucket).toISOString();
+  }
   if (value.startTime && value.stopTime && Date.parse(value.stopTime) <= Date.parse(value.startTime)) throw Object.assign(new Error("The report period has not started collecting yet. Retry after the next five-minute interval."), {statusCode:400});
   return value;
 }
@@ -17,7 +21,7 @@ async function requestReport(query, store = db) {
   const key = 'report:' + JSON.stringify(values), id = store.hash(key);
   const cached = await store.read(key);
   const stop = values.stopTime ? Date.parse(values.stopTime) : Date.parse(values.date + "T23:59:59+05:30");
-  const fresh = cached && (Date.now() - Date.parse(cached.savedAt) < 300000 || stop < Date.now() - 86400000 && Date.parse(cached.savedAt) > stop + 3600000);
+  const fresh = cached && (Date.now() - Date.parse(cached.savedAt) < 300000 || stop < Date.now() - 3600000 && Date.parse(cached.savedAt) > stop + 3600000);
   if (!fresh) {
     const entity = { partitionKey:"JOB", rowKey:id, key, query:JSON.stringify(values), dueAt:Date.now(), leaseUntil:0, attempts:0, status:"queued" };
     const existing = await store.get("JOB", id);
@@ -26,8 +30,8 @@ async function requestReport(query, store = db) {
     else if (existing.status === "complete") await store.replace(entity, existing.etag);
   }
   const previous = !cached && values.stopTime && Math.abs(Date.now()-Date.parse(values.stopTime)) < 600000 ? await store.read(liveKey(values)) : null;
-  const available = cached || previous;
-  if (available) return { status:200, report:{ ...available.value, notice:[available.value.notice, `Loaded from FMS database. Last saved: ${available.savedAt}.`, !fresh && "A background refresh is queued; the displayed report retains its saved reporting period."].filter(Boolean).join(" ") } };
+  const available = cached || (previous && Date.parse(previous.value.period?.end) <= stop ? previous : null);
+  if (available) return { status:200, report:{ ...available.value, processing: !fresh, notice:[available.value.notice, `Loaded from FMS database. Last saved: ${available.savedAt}.`, !fresh && "A background refresh is queued; the displayed report retains its saved reporting period."].filter(Boolean).join(" ") } };
   const job = await store.get("JOB", id);
   const waiting = job?.dueAt > Date.now();
   const reason = job?.lastStatus === 429 ? "Volvo has rate-limited collection." : job?.lastStatus === 401 || job?.lastStatus === 403 ? "Volvo rejected collector authentication or API access." : job?.lastStatus ? `Collection encountered an error (HTTP ${job.lastStatus}).` : job?.status === "running" ? "The collector is processing this shift." : "This shift is waiting in the collection queue.";
@@ -36,6 +40,7 @@ async function requestReport(query, store = db) {
 }
 async function processReportJobs(build, store = db, now = Date.now) {
   const candidates = await store.jobs();
+  if (!candidates.some(job => ["queued", "running"].includes(job.status) && job.leaseUntil <= now() && job.dueAt <= now())) return {completed:0};
   const revision = store === db ? require("../vehicles/equipmentRoster").rosterRevision(await require("../vehicles/equipmentMasterStore").listEquipment()) : null;
   for (const job of candidates) {
     if (["complete", "failed", "superseded"].includes(job.status) || job.leaseUntil > now()) continue;
@@ -78,7 +83,9 @@ function persistedHistoryClient(client, store = db) {
         const fleet = await store.read(fleetKey);
         if (fleet) saved = { ...fleet, value: fleet.value.filter(event => require("./vehicleStatusNormalizer").eventVin(event) === options.vin) };
       }
-      const settled = stop < Date.now() - 3600000 && saved && Date.parse(saved.savedAt) > stop + 3600000;
+      // Completed hourly snapshots are collected shortly after each UTC boundary.
+      const settled = saved && Date.parse(saved.savedAt) >= stop
+        && (stop % 3600000 === 0 || Date.parse(saved.savedAt) > stop + 3600000);
       let events = saved && (settled || Date.now()-Date.parse(saved.savedAt)<300000) ? saved.value : null;
       if (!events) {
         events = await client.fetchHistoricalVehicleStatuses({...options,startTime:from,stopTime:to});

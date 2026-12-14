@@ -35,20 +35,25 @@ function isReportPreview(value: unknown): value is ReportPreview {
 
 export async function fetchVolvoDriverStandstillReport(
   filters: DashboardFilters,
-  options: { forceRefresh?: boolean } = {},
+  options: { forceRefresh?: boolean; requestedAt?: Date } = {},
 ): Promise<ReportPreview> {
   const session = getAuthSession();
   if (!session?.token) return errorPreview("Dashboard authentication is required.");
 
   const token = session.token;
-  const query = buildVolvoDriverReportQuery(filters);
+  const query = buildVolvoDriverReportQuery(filters, options.requestedAt);
+  // Keep polling the same live bucket even when collection takes over ten minutes.
+  if (options.requestedAt && query.get("stopTime") === options.requestedAt.toISOString()) {
+    const bucket = Math.floor(options.requestedAt.getTime() / 300_000) * 300_000;
+    if (bucket > Date.parse(query.get("startTime") || "")) query.set("stopTime", new Date(bucket).toISOString());
+  }
   // Cache by the requested window, not its moving generation-time cutoff.
   const keyQuery = buildVolvoDriverReportQuery(filters, new Date(0));
   if (!keyQuery.has("startTime")) {
     const period = getOperationalShiftPeriod(keyQuery.get("site"), filters.dateTo, filters.shift);
     if (period) { keyQuery.set("startTime", `${period.dateFrom}T${period.timeFrom}:00+05:30`); keyQuery.set("stopTime", `${period.dateTo}T${period.timeTo}:00+05:30`); }
   }
-  const cacheKey = `${token}|${keyQuery}`;
+  const cacheKey = `${token}|${options.requestedAt ? query : keyQuery}`;
   const cached = reportCache.get(cacheKey);
   function rateLimitedPreview(retryAt: number): ReportPreview {
     const message = `Volvo is temporarily limiting requests. You can retry this report after ${new Date(retryAt).toLocaleTimeString()}.`;
@@ -72,6 +77,7 @@ export async function fetchVolvoDriverStandstillReport(
     return pendingReport;
   }
 
+  if (options.forceRefresh) reportCache.delete(cacheKey);
   const request = (async () => {
     try {
       const response = await fetch(`${API_BASE_URL}/integrations/volvo/driver-standstill?${query}`, {
@@ -106,7 +112,7 @@ export async function fetchVolvoDriverStandstillReport(
         return errorPreview("Volvo RFMS returned an invalid shift report.");
       }
       // A queued report is not a failed report and must not be cached as completed.
-      if (response.status === 202) return payload;
+      if (response.status === 202 || payload.processing) return payload;
       if (payload.period && filters.timePeriodMode === "schedule") {
         payload.period.customTimeRange = false;
       }

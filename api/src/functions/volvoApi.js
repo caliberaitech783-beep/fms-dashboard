@@ -620,7 +620,8 @@ async function loadDriverStandstillReport(request) {
       });
       const history = await fetchReportHistoryCandidates(persistedHistoryClient(client), historyVehicles, {
         ...historyOptions,
-        vehicleRequestThreshold: historyStrategy.vehicleRequestThreshold,
+        // Sasti shares the hourly fleet snapshots already collected by the timer.
+        vehicleRequestThreshold: /sasti/i.test(reportSite) ? 0 : historyStrategy.vehicleRequestThreshold,
         candidates,
         buildRows,
         now: new Date(),
@@ -980,7 +981,7 @@ app.timer("volvoScheduledSync", {
 
 // Timer leases plus persisted per-job claims coordinate workers across restarts/instances.
 app.timer("volvoReportCollector", {
-  schedule: "15 * * * * *",
+  schedule: "*/10 * * * * *",
   handler: async (_timer, context) => {
     if (!(process.env.VOLVO_API_USERNAME || process.env.VOLVO_CLIENT_ID || process.env.VOLVO_RFMS_USERNAME)) return;
     const background = require("../lib/volvo/volvoBackgroundStore");

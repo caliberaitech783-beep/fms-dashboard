@@ -17,3 +17,31 @@ test('pending shifts expose processing and actual rate-limit reason instead of n
  await processReportJobs(async()=>{throw Object.assign(Error('limited'),{statusCode:429,retryAfterMs:60000})},db);
  const pending=await requestReport(query(),db);assert.equal(pending.status,202);assert.match(pending.report.notice,/rate-limited/);assert.match(pending.report.notice,/Next collection attempt/);
 });
+
+test('a previous live result stays pending until the requested cutoff is saved', async () => {
+  const db = memory();
+  const stop = Math.floor(Date.now()/300000)*300000;
+  const q = query();
+  q.set('startTime', new Date(stop-3600000).toISOString());
+  q.set('stopTime', new Date(stop-300000).toISOString());
+  await requestReport(q,db);
+  await processReportJobs(async()=>({period:{end:q.get('stopTime')},rows:[{vehicle:'previous'}]}),db);
+  q.set('stopTime',new Date(stop).toISOString());
+  const pending = await requestReport(q,db);
+  assert.equal(pending.report.processing,true);
+  assert.equal(pending.report.rows[0].vehicle,'previous');
+  await processReportJobs(async()=>({period:{end:q.get('stopTime')},rows:[{vehicle:'current'}]}),db);
+  const ready = await requestReport(q,db);
+  assert.equal(ready.report.processing,false);
+  assert.equal(ready.report.rows[0].vehicle,'current');
+});
+
+test('completed hourly fleet data saved at the boundary avoids additional OEM calls', async()=>{
+  const db=memory();
+  const end = Date.parse('2026-09-01T12:00:00Z');
+  const calls=[];
+  db.read=async key=>{calls.push(key); return {value:[],savedAt:new Date(end+1000).toISOString()};};
+  const client=persistedHistoryClient({fetchHistoricalVehicleStatuses:async()=>assert.fail('unexpected OEM request')},db);
+  await client.fetchHistoricalVehicleStatuses({startTime:new Date(end-3600000).toISOString(),stopTime:new Date(end).toISOString()});
+  assert.equal(calls.length,1);
+});

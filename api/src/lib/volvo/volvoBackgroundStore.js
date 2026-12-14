@@ -29,10 +29,12 @@ async function read(key) {
   const partition = hash(key), manifest = await get(partition, "manifest");
   if (!manifest) return null;
   const parts = [];
-  for (let i = 0; i < manifest.count; i++) {
-    const part = await get(partition, `${manifest.version}-${i}`);
-    if (!part) return null;
-    parts.push(part.data);
+  // Bound concurrent Azure reads while preserving chunk order.
+  for (let i = 0; i < manifest.count; i += 8) {
+    const batch = await Promise.all(Array.from({length: Math.min(8, manifest.count - i)},
+      (_, offset) => get(partition, manifest.version + "-" + (i + offset))));
+    if (batch.some(part => !part)) return null;
+    parts.push(...batch.map(part => part.data));
   }
   return { value: JSON.parse(parts.join("")), savedAt: manifest.savedAt };
 }
