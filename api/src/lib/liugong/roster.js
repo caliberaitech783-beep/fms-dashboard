@@ -1,0 +1,34 @@
+const fleet = require("./fleet.json");
+const { key, equipmentSite, equipmentOem } = require("../vehicles/equipmentRoster");
+const door = value => key(value).replace(/^(HP|LPC)0+(\d+)$/, "$1$2");
+
+// Resolve the explicitly subscribed machines without modifying stored master serials.
+function reportingEquipment(rows) {
+  const matched = new Set();
+  const subscriptions = fleet.map(machine => {
+    const serial = machine.serialNumber;
+    const exact = rows.find(row => key(row.serialNumber) === serial);
+    const candidates = rows.filter(row => door(row.equipment) === door(machine.doorNumber)
+      && (!equipmentOem(row) || equipmentOem(row) === "LiuGong")
+      && !fleet.some(other => key(row.serialNumber) === other.serialNumber));
+    const master = exact || (candidates.length === 1 ? candidates[0] : null);
+    if (master) matched.add(master);
+    return {
+      ...master, id: master?.id || "liugong-" + serial, serialNumber: serial,
+      equipment: exact?.equipment || machine.doorNumber, oem: "LiuGong",
+      model: machine.model, category: machine.productGroup,
+      location: master?.location || (machine.location === "Sasti" ? "Sasti OC" : "Gauri Pauni OC (2nd)"),
+      roadStatus: master?.roadStatus || "Unknown",
+    };
+  });
+  return [...rows.filter(row => !matched.has(row)), ...subscriptions];
+}
+
+function subscribedFleet(rows) {
+  return reportingEquipment(rows).filter(row => equipmentOem(row) === "LiuGong").map(row => ({
+    serialNumber: row.serialNumber, doorNumber: row.equipment, model: row.model,
+    productGroup: /truck|haul/i.test(row.category) || row.serialNumber.startsWith("LGI") ? "Mining Truck" : "Excavator",
+    location: row.location, siteId: equipmentSite(row)?.id || null, siteName: row.location,
+  }));
+}
+module.exports = { reportingEquipment, subscribedFleet };

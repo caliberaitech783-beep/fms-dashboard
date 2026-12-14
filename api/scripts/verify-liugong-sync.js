@@ -16,7 +16,11 @@ async function main() {
   const {listEquipment} = require("../src/lib/vehicles/equipmentMasterStore");
   const {key} = require("../src/lib/vehicles/equipmentRoster");
   const equipment = await listEquipment();
-  const serials = new Set(equipment.map(row => key(row.serialNumber)));
+  const roster = require("../src/lib/liugong/roster").subscribedFleet(equipment);
+  const serials = new Set(roster.map(row => key(row.serialNumber)));
+  const selected = roster.filter(row => service.fleet.some(m=>m.serialNumber === row.serialNumber));
+  if (selected.length !== 28 || serials.size < 28 || !service.fleet.every(m=>serials.has(m.serialNumber))) throw Error("Incomplete reporting roster");
+  console.log(JSON.stringify({sites:selected.reduce((counts,row)=>{counts[row.siteId]=(counts[row.siteId]||0)+1;return counts;},{})}));
   console.log(JSON.stringify({masterMatches:service.fleet.filter(m=>serials.has(m.serialNumber)).length}));
   const before = await service.report(from, today);
   const missing = service.fleet.filter((_,i) => before.rows[i].daysReported < 13);
@@ -28,7 +32,7 @@ async function main() {
     console.log(JSON.stringify({recovery:result.updated,failed:result.failures.length,reasons:result.reasons}));
   }
   for (let attempt = 0; attempt < 6; attempt++) {
-    const report = await service.report(from, today);
+    const report = await service.report(from, today, store, selected);
     const populated = report.rows.filter(row => row.daysReported > 0);
     console.log(JSON.stringify({ from, to: today, machinesWithReadings: populated.length, configuredMachines: report.rows.length }));
     const snapshots = await Promise.all(service.fleet.map(machine => store.loadSnapshot(machine.serialNumber)));
