@@ -1,6 +1,22 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { fleet, vehicles, normalizeDaily, summarize, report, rowsFrom } = require("../src/lib/liugong/service");
+test("reporting resolves subscribed serials even when master uses local identifiers", () => {
+  const { reportingEquipment, subscribedFleet } = require("../src/lib/liugong/roster");
+  const master = [
+    { equipment:"HP 1", serialNumber:"LOCAL1", location:"Majri OC", oem:"LiuGong" },
+    { equipment:"HP-05", serialNumber:"LOCAL5", location:"Majri OC", oem:"Volvo" },
+    { equipment:"HP-08", serialNumber:fleet[2].serialNumber, location:"Sasti OC" },
+  ];
+  const rows = subscribedFleet(master);
+  assert.equal(rows.length,28);
+  assert.deepEqual(rows.map(row=>row.serialNumber),fleet.map(m=>m.serialNumber));
+  assert.equal(rows[0].siteId,"site-wcl-majri-ocm");
+  assert.equal(rows[1].siteId,"site-wcl-sasti-ocm");
+  assert.equal(reportingEquipment(master).length,29);
+  assert.equal(subscribedFleet([]).filter(row=>row.siteId==="site-wcl-gauri-pauni").length,12);
+  assert.equal(master[0].serialNumber,"LOCAL1");
+});
 test("LiuGong registry contains exactly the requested 26 trucks and 2 excavators", () => {
   const rows = vehicles();
   assert.equal(new Set(rows.map(r => r.trackerId)).size, 28);
