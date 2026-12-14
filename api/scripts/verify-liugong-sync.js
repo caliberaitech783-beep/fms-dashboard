@@ -13,7 +13,21 @@ async function main() {
   const store = require("../src/lib/liugong/store");
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const from = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() - 13 * 86400000));
-  for (let attempt = 0; attempt < 32; attempt++) {
+  const {listEquipment} = require("../src/lib/vehicles/equipmentMasterStore");
+  const {key} = require("../src/lib/vehicles/equipmentRoster");
+  const equipment = await listEquipment();
+  const serials = new Set(equipment.map(row => key(row.serialNumber)));
+  console.log(JSON.stringify({masterMatches:service.fleet.filter(m=>serials.has(m.serialNumber)).length}));
+  const before = await service.report(from, today);
+  const missing = service.fleet.filter((_,i) => before.rows[i].daysReported < 13);
+  if (missing.length) {
+    for (const {name,value} of settings) {
+      if (["LIUGONG_ACCESS_KEY","LIUGONG_ACCESS_SECRET"].includes(name)) process.env[name] = value;
+    }
+    const result = await service.synchronize({fleet:missing});
+    console.log(JSON.stringify({recovery:result.updated,failed:result.failures.length,reasons:result.reasons}));
+  }
+  for (let attempt = 0; attempt < 6; attempt++) {
     const report = await service.report(from, today);
     const populated = report.rows.filter(row => row.daysReported > 0);
     console.log(JSON.stringify({ from, to: today, machinesWithReadings: populated.length, configuredMachines: report.rows.length }));
@@ -23,7 +37,7 @@ async function main() {
       for (const snapshot of snapshots) for (const row of snapshot.payload.rows) {
         if (row.date >= from && row.date <= today && (row.fuelLitres !== null || row.engineHours !== null)) dailyCoverage[row.date] = (dailyCoverage[row.date] || 0) + 1;
       }
-      console.log(JSON.stringify({ dailyCoverage }));
+      console.log(JSON.stringify({ dailyCoverage, savedDays:report.rows.map(r=>r.daysReported) }));
       console.log(JSON.stringify({ verified: true, daysReported: populated.reduce((sum, row) => sum + row.daysReported, 0), machinesWithFuel: populated.filter(row => row.fuelLitres !== null).length }));
       return;
     }

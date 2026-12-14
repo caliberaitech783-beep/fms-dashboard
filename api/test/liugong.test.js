@@ -52,12 +52,28 @@ test("initial collection backfills two weeks and persists real readings for ever
       } });
     assert.equal(result.updated,28);
     assert.deepEqual(result.failures,[]);
-    assert.equal(requests.length,56);
-    assert.equal(requests[0].startTime, Date.parse("2026-09-05T00:00:00+05:30"));
-    assert.equal(requests[0].endTime+1,requests[1].startTime);
-    const reportData = await report("2026-09-07","2026-09-13",storage);
+    assert.equal(requests.length,28);
+    assert.equal(requests[0].startTime, Date.parse("2026-09-05T00:00:00Z"));
+    assert.equal(requests[0].endTime,Date.parse("2026-09-18T10:00:00Z"));
+    const reportData = await report("2026-09-05","2026-09-18",storage);
     assert.equal(reportData.rows.filter(row=>row.daysReported>0).length,28);
     assert.equal(reportData.rows[0].fuelLitres,80);
+    const refresh = async data => synchronize({
+      now: new Date("2026-09-18T11:00:00Z"), fleet:[fleet[0]], store:storage,
+      pause:async()=>{}, request:async()=>({data}),
+    });
+    await refresh([
+      {static:{dateFormate:"2026-09-05",workingHours:5,oilConsumes:null}},
+      {static:{dateFormate:"2026-09-06",workingHours:0,oilConsumes:0}},
+      {static:{dateFormate:"2026-09-07",workingHours:null}},
+      {public:{overallUnitSn:"other"},static:{dateFormate:"2026-09-08",workingHours:12}},
+    ]);
+    const repaired = (await report("2026-09-05","2026-09-18",storage)).rows[0];
+    assert.equal(repaired.daysReported,2);
+    assert.equal(repaired.engineHours,5);
+    assert.equal(repaired.fuelLitres,80);
+    assert.equal((await refresh([])).updated,0);
+    assert.equal(saved.get(fleet[0].serialNumber).payload.rows.length,2);
   } finally {
     if(oldKey===undefined) delete process.env.LIUGONG_ACCESS_KEY; else process.env.LIUGONG_ACCESS_KEY=oldKey;
     if(oldSecret===undefined) delete process.env.LIUGONG_ACCESS_SECRET; else process.env.LIUGONG_ACCESS_SECRET=oldSecret;
