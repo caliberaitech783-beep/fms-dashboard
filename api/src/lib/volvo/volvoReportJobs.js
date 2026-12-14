@@ -68,7 +68,23 @@ async function processReportJobs(build, store = db, now = Date.now) {
   }
   return {completed:0};
 }
-function persistedHistoryClient(client, store = db) {
+function persistedHistoryClient(client, store = db, vehicles) {
+  const { eventVin } = require("./vehicleStatusNormalizer");
+  const selected = vehicles && new Set(vehicles.map(v => v.trackerId));
+  // One index per report and hour. Discard unrelated trucks before accumulating a day.
+  const fleetReads = new Map();
+  async function indexHour(key) {
+    const saved = await store.read(key);
+    if (!saved) return null;
+    const byVin = new Map();
+    for (const event of saved.value) {
+      const vin = eventVin(event);
+      if (selected && !selected.has(vin)) continue;
+      if (!byVin.has(vin)) byVin.set(vin, []);
+      byVin.get(vin).push(event);
+    }
+    return { savedAt:saved.savedAt, byVin };
+  }
   return { async fetchHistoricalVehicleStatuses(options) {
     const start = Date.parse(options.startTime), end = Date.parse(options.stopTime), result = [];
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw Object.assign(new Error("Invalid history interval."), {statusCode:400});
@@ -80,8 +96,9 @@ function persistedHistoryClient(client, store = db) {
       let saved = await store.read(key);
       if (!saved && options.vin) {
         const fleetKey = `history:${client.mode || "rfms"}:fleet:${options.contentFilter || "ACCUMULATED"}:${from}:${to}`;
-        const fleet = await store.read(fleetKey);
-        if (fleet) saved = { ...fleet, value: fleet.value.filter(event => require("./vehicleStatusNormalizer").eventVin(event) === options.vin) };
+        if (!fleetReads.has(fleetKey)) fleetReads.set(fleetKey, indexHour(fleetKey));
+        const fleet = await fleetReads.get(fleetKey);
+        if (fleet) saved = { savedAt:fleet.savedAt, value:fleet.byVin.get(options.vin) || [] };
       }
       // Completed hourly snapshots are collected shortly after each UTC boundary.
       const settled = saved && Date.parse(saved.savedAt) >= stop
@@ -91,7 +108,10 @@ function persistedHistoryClient(client, store = db) {
         events = await client.fetchHistoricalVehicleStatuses({...options,startTime:from,stopTime:to});
         await store.write(key,events);
       }
-      result.push(...events); cursor = stop;
+      for (const event of events) {
+        if (!selected || selected.has(eventVin(event))) result.push(event);
+      }
+      cursor = stop;
     }
     const { deduplicateEvents, eventReceivedTime, eventCreatedTime } = require("./vehicleStatusNormalizer");
     return deduplicateEvents(result).filter(event => {

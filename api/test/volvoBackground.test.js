@@ -45,3 +45,20 @@ test('completed hourly fleet data saved at the boundary avoids additional OEM ca
   await client.fetchHistoricalVehicleStatuses({startTime:new Date(end-3600000).toISOString(),stopTime:new Date(end).toISOString()});
   assert.equal(calls.length,1);
 });
+
+test('two VIN lookups share one fleet hour and a site query excludes unrelated events',async()=>{
+  const db=memory();
+  let reads=0;
+  const startTime='2026-09-01T00:00:00.000Z',stopTime='2026-09-01T01:00:00.000Z';
+  const vehicles=[{trackerId:'ONE'},{trackerId:'TWO'}];
+  db.read=async key=>{
+    if(!key.includes(':fleet:')) return null;
+    reads++;
+    return {savedAt:stopTime,value:['ONE','TWO','OTHER'].map(vin=>({vin,receivedDateTime:startTime}))};
+  };
+  const client=persistedHistoryClient({},db,vehicles);
+  const rows=await Promise.all(vehicles.map(v=>client.fetchHistoricalVehicleStatuses({startTime,stopTime,vin:v.trackerId})));
+  assert.equal(reads,1);
+  assert.deepEqual(rows.flat().map(r=>r.vin),['ONE','TWO']);
+  assert.deepEqual((await client.fetchHistoricalVehicleStatuses({startTime,stopTime})).map(r=>r.vin),['ONE','TWO']);
+});
