@@ -2,6 +2,7 @@ const { app } = require("@azure/functions");
 const auth = require("../lib/authStore");
 const { listVehicles } = require("../lib/vehicles/vehicleStore");
 const { normalizeEquipment, mergeEquipment, syncEquipment, equipmentSites } = require("../lib/vehicles/equipmentMaster");
+const { reportingEquipment } = require("../lib/liugong/roster");
 const { getTable } = require("../lib/vehicles/equipmentMasterStore");
 function response(request, status, jsonBody) {
   const origins = (process.env.ALLOWED_ORIGINS || "https://fms.cmll.in").split(",").map(value => value.trim());
@@ -42,7 +43,10 @@ async function handle(request, context) {
       for await (const entity of table.listEntities({ queryOptions: { filter: "PartitionKey eq 'EQUIPMENT'" } })) entities.push(entity);
       return response(request, 200, { sites: equipmentSites(await listVehicles(), entities) });
     }
-    if (request.method === "GET") return response(request, 200, { rows: (await currentRows()).rows });
+    if (request.method === "GET") {
+      const { rows } = await currentRows();
+      return response(request, 200, { rows: fleetView ? reportingEquipment(rows) : rows });
+    }
     const body = await request.json().catch(() => null);
     if (body?.action === "delete" || body?.action === "sync") {
       const { rows, imported } = await currentRows();
