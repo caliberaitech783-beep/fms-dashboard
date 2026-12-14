@@ -29,10 +29,20 @@ async function read(key) {
   const partition = hash(key), manifest = await get(partition, "manifest");
   if (!manifest) return null;
   const parts = [];
-  // Bound concurrent Azure reads while preserving chunk order.
-  for (let i = 0; i < manifest.count; i += 8) {
-    const batch = await Promise.all(Array.from({length: Math.min(8, manifest.count - i)},
-      (_, offset) => get(partition, manifest.version + "-" + (i + offset))));
+  if (manifest.count > 8 && /^[a-f0-9-]{36}$/.test(manifest.version)) {
+    // Azure can return many chunks per page. Restrict the scan to this immutable version.
+    const prefix = manifest.version + "-";
+    const filter = "PartitionKey eq '" + partition + "' and RowKey ge '" + prefix + "' and RowKey lt '" + prefix + ":'";
+    const client = await table();
+    let count = 0;
+    for await (const part of client.listEntities({queryOptions:{filter,select:["RowKey","data"]}})) {
+      parts[Number(part.rowKey.slice(prefix.length))] = part.data;
+      count++;
+    }
+    if (count !== manifest.count || parts.length !== count) return null;
+  } else {
+    const batch = await Promise.all(Array.from({length: manifest.count},
+      (_, i) => get(partition, manifest.version + "-" + i)));
     if (batch.some(part => !part)) return null;
     parts.push(...batch.map(part => part.data));
   }

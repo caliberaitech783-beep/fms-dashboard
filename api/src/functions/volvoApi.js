@@ -618,7 +618,7 @@ async function loadDriverStandstillReport(request) {
             : getShiftWindow(scheduleSiteName(reportSite), candidateDate, shift),
         };
       });
-      const history = await fetchReportHistoryCandidates(persistedHistoryClient(client), historyVehicles, {
+      const history = await fetchReportHistoryCandidates(persistedHistoryClient(client, undefined, historyVehicles), historyVehicles, {
         ...historyOptions,
         // Sasti shares the hourly fleet snapshots already collected by the timer.
         vehicleRequestThreshold: /sasti/i.test(reportSite) ? 0 : historyStrategy.vehicleRequestThreshold,
@@ -1005,7 +1005,7 @@ app.http("volvoCollectionStatus", {
   handler:async () => {
     const background = require("../lib/volvo/volvoBackgroundStore");
     const [heartbeat,cursor,jobs] = await Promise.all([background.read("collector-status"),background.get("CONTROL","HISTORY_CURSOR"),background.jobs()]);
-    return {jsonBody:{collector:heartbeat?.value || null,historyThrough:cursor?.through || null,queued:jobs.filter(job=>job.status!=="complete").length,completed:jobs.filter(job=>job.status==="complete").length}};
+    return {jsonBody:{collector:heartbeat?.value || null,historyThrough:cursor?.through || null,queued:jobs.filter(job=>["running","queued"].includes(job.status)).length,completed:jobs.filter(job=>job.status==="complete").length}};
   },
 });
 
