@@ -106,3 +106,14 @@ export function resolveOperationalShift(
   const minuteOfDay = Number(parts.hour) * 60 + Number(parts.minute) + Number(parts.second) / 60;
   return group.shifts.find((shift) => isMinuteInShift(minuteOfDay, shift))?.name ?? "UNKNOWN";
 }
+
+export function currentShiftPeriod(site: string, now = new Date()) {
+  const shift = resolveOperationalShift(site, now);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(now);
+  const period = getOperationalShiftPeriod(site, today, shift);
+  if (!period) throw new Error("No shift schedule for " + site);
+  if (Date.parse(today + "T" + period.timeFrom + ":00+05:30") > now.getTime()) {
+    return { shift, ...period, dateFrom: addDays(today, -1), dateTo: today };
+  }
+  return { shift, ...period };
+}

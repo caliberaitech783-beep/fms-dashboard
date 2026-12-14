@@ -89,25 +89,23 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
               <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
               <YAxis />
               <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2) + " km/L", "Efficiency"]} />
-              <Bar maxBarSize={44} dataKey="efficiency" name="km/L" fill="#72ddec" radius={[4, 4, 0, 0]}>
+              <Bar isAnimationActive={false} maxBarSize={44} dataKey="efficiency" name="km/L" fill="#72ddec" radius={[4, 4, 0, 0]}>
                 <LabelList dataKey="efficiency" position="top" fill="#d9f7fc" fontSize={12} formatter={formatBarValue} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </ChartFrame>
-        {(["standstill", "averageDiesel"] as const).map((metric) => (
-          <ChartFrame key={metric} title={metric === "standstill" ? "Idling · %" : "Avg Diesel · L/h"} subtitle={metric === "standstill" ? "Scania: adjusted idling; other OEMs: reported idling" : "Selected shift / period by vehicle"}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart margin={{ top: 28, right: 12, left: 0, bottom: 0 }} data={overview.vehicleMetrics ?? []}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#205363" />
-                <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
-                <YAxis />
-                <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2), metric === "standstill" ? "%" : "L/h"]} />
-                <Bar maxBarSize={44} dataKey={metric} name={metric === "standstill" ? "Idling %" : "Avg Diesel L/h"} fill="#39b8af" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartFrame>
-        ))}
+        <ChartFrame height={360} title="Idling · %" subtitle="Scania: adjusted idling; other OEMs: reported idling">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart margin={{ top: 28, right: 12, left: 0, bottom: 0 }} data={overview.vehicleMetrics ?? []}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#205363" />
+              <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
+              <YAxis />
+              <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2), "%"]} />
+              <Bar isAnimationActive={false} maxBarSize={44} dataKey="standstill" name="Idling %" fill="#39b8af" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartFrame>
 
 
 

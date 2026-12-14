@@ -89,7 +89,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
     message: string;
   } | null>(null);
   const sectionTimerRef = useRef<{ section: NavItemId; startedAt: number } | null>(null);
-  const { filters, setFilter, setFilters, resetFilters, options } = useFleetFilters();
+  const { filters, setFilter, setFilters, resetFilters, options } = useFleetFilters(activeSection === "management");
   const data = useDashboardData(filters, refreshKey, activeSection);
   const showGlobalFilters = !["users", "notifications", "admin-notifications", "equipment-master"].includes(activeSection);
   const allowedItems = useMemo(

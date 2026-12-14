@@ -13,7 +13,9 @@ import { applyFleetFilterChange } from "../utils/filterState";
 import { DASHBOARD_SITES, dashboardSiteId } from "../constants/sites";
 import { uniqueSorted } from "../utils/filters";
 
-export const defaultFilters: DashboardFilters = {
+import { currentShiftPeriod } from "../utils/shiftResolver";
+
+const defaultFilters: DashboardFilters = {
   dateFrom: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
   dateTo: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
   timeFrom: "00:00",
@@ -58,8 +60,14 @@ const CATEGORY_OEMS: Partial<Record<Vehicle["assetCategory"], Vehicle["company"]
   HEMM: ["Case", "Komatsu", "LiuGong", "Tata Hitachi"],
 };
 
-export function useFleetFilters() {
-  const [filters, setFilters] = useState<DashboardFilters>(defaultFilters);
+function initialFilters(management: boolean): DashboardFilters {
+  if (!management) return defaultFilters;
+  const siteId = "site-wcl-gauri-pauni";
+  return { ...defaultFilters, siteId, assetCategory: "Truck", ...currentShiftPeriod(siteId) };
+}
+
+export function useFleetFilters(management: boolean) {
+  const [filters, setFilters] = useState<DashboardFilters>(() => initialFilters(management));
   const sites: Site[] = DASHBOARD_SITES;
   const [vehicles, setVehicles] = useState<Vehicle[]>(initialFilterVehicles);
 
@@ -137,7 +145,7 @@ export function useFleetFilters() {
     [],
   );
 
-  const resetFilters = useCallback(() => setFilters(defaultFilters), []);
+  const resetFilters = useCallback(() => setFilters(initialFilters(management)), [management]);
 
   return useMemo(
     () => ({ filters, setFilter, setFilters, resetFilters, options }),
