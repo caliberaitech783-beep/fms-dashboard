@@ -62,3 +62,17 @@ test('two VIN lookups share one fleet hour and a site query excludes unrelated e
   assert.deepEqual(rows.flat().map(r=>r.vin),['ONE','TWO']);
   assert.deepEqual((await client.fetchHistoricalVehicleStatuses({startTime,stopTime})).map(r=>r.vin),['ONE','TWO']);
 });
+
+test('past cutoffs share one completed hour without exposing later readings', async()=>{
+  const db=memory(), calls=[];
+  const startTime='2026-09-01T11:00:00.000Z';
+  const client=persistedHistoryClient({async fetchHistoricalVehicleStatuses(options){
+    calls.push(options.stopTime);
+    return [30,40,50].map(minute=>({vin:'ONE',receivedDateTime:'2026-09-01T11:'+minute+':00.000Z'}));
+  }},db);
+  for (const [minute,count] of [[35,1],[40,2]]) {
+    const events=await client.fetchHistoricalVehicleStatuses({startTime,stopTime:'2026-09-01T11:'+minute+':00Z'});
+    assert.equal(events.length,count);
+  }
+  assert.deepEqual(calls,['2026-09-01T12:00:00.000Z']);
+});
