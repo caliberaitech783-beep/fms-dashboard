@@ -90,7 +90,10 @@ function persistedHistoryClient(client, store = db, vehicles) {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw Object.assign(new Error("Invalid history interval."), {statusCode:400});
     // Checkpoint each hour so a later 429 does not discard the earlier collection.
     for (let cursor = Math.floor(start/3600000)*3600000; cursor < end;) {
-      const stop = Math.min(end, (Math.floor(cursor/3600000)+1)*3600000);
+      // Reuse completed hours across different report cutoffs. The final filter
+      // below still clips to the caller's original start and end.
+      const boundary = cursor + 3600000;
+      const stop = boundary <= Date.now() ? boundary : Math.min(end, boundary);
       const from = new Date(cursor).toISOString(), to = new Date(stop).toISOString();
       const key = `history:${client.mode || "rfms"}:${options.vin || "fleet"}:${options.contentFilter || "ACCUMULATED"}:${from}:${to}`;
       let saved = await store.read(key);
