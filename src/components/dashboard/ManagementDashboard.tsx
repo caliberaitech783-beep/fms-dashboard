@@ -63,7 +63,7 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
     { header: "Last Update", render: (row) => formatDateTime(row.lastSuccessfulUpdate), className: "min-w-36" },
   ];
   const showEicherLiveLocations = Array.isArray(overview.eicherLiveLocations);
-  const waiting = loading && !overview.vehicleMetrics?.length;
+  const waiting = loading && overview.fleetIdlingPercentage == null && !overview.modelPerformance.length;
   const models = overview.modelPerformance.filter(row => row.efficiencyUnit === "km/L");
   const notice = overview.periodNotice || (loading ? "Updating dashboard…" : "");
   const placeholder = <div className="chart-message">{waiting ? "Loading shift data…" : "No readings for this selection"}</div>;
@@ -103,15 +103,17 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
             </BarChart>
           </ResponsiveContainer>}
         </Panel>
-        <Panel title="Idling · %" subtitle="Scania: adjusted idling; other OEMs: reported idling">
-          {!overview.vehicleMetrics?.some(row => row.standstill !== null) ? placeholder :
+        <Panel title="Cumulative Idling %" subtitle="Weighted by engine hours · Scania uses adjusted idling">
+          {overview.fleetIdlingPercentage == null ? placeholder :
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart margin={{ top: 10, right: 12, left: 0, bottom: 0 }} data={overview.vehicleMetrics}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
-              <XAxis dataKey="name" fontSize={11} minTickGap={6} height={24} />
-              <YAxis width={38} fontSize={11} />
-              <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2), "%"]} />
-              <Bar isAnimationActive={false} maxBarSize={44} dataKey="standstill" name="Idling %" fill="#ef5360" radius={[4, 4, 0, 0]} />
+            <BarChart margin={{ top: 22, right: 12, left: 0, bottom: 0 }} data={[{ name: "Selected fleet", idling: overview.fleetIdlingPercentage }]}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#d5def1" />
+              <XAxis dataKey="name" fontSize={11} height={24} />
+              <YAxis width={44} fontSize={11} domain={[0, 100]} unit="%" />
+              <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 1) + "%", "Idling"]} />
+              <Bar isAnimationActive={false} maxBarSize={100} dataKey="idling" name="Idling %" fill="#ef5360" radius={[4, 4, 0, 0]}>
+                <LabelList dataKey="idling" position="top" fill="#23253e" fontSize={13} formatter={(value: unknown) => formatNumber(Number(value), 1) + "%"} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>}
         </Panel>

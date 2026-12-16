@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectedShiftPeriods, reportTelemetry } from "../src/utils/dashboardPeriods.ts";
+import { cumulativeIdling, selectedShiftPeriods, reportTelemetry } from "../src/utils/dashboardPeriods.ts";
 import { filterVehicles, rosterCategory } from "../src/utils/filters.ts";
 import { applyFleetFilterChange } from "../src/utils/filterState.ts";
 import type { DashboardFilters, Vehicle, FleetTelemetryRecord } from "../src/types/fleet.ts";
@@ -9,6 +9,16 @@ import { dashboardRankings } from "../src/utils/dashboardRankings.ts";
 import type { VehiclePerformanceRow } from "../src/types/dashboard.ts";
 const filters = { dateFrom: "2026-09-16", dateTo: "2026-09-16", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule", shift: "All", siteId: "site-wcl-sasti-ocm", region: "WCL", company: "All", assetCategory: "All", assetType: "All", contractType: "All", modelNumber: "All", status: "All", vehicleNumber: "", lead: "All" } as DashboardFilters;
 const now = new Date("2026-09-18T12:00:00+05:30");
+test("fleet idling weights all valid periods by engine hours using adjusted Scania readings", () => {
+  const truck = { company: "Volvo", engineHours: 3, idlePercentage: 20 } as FleetTelemetryRecord;
+  const scania = { ...truck, company: "Scania", engineHours: 1, idlePercentage: 80, rawMetrics: { adjustedIdling: 40 } } as FleetTelemetryRecord;
+  const zero = { ...truck, engineHours: 1, idlePercentage: 0 };
+  const missing = { ...truck, idlePercentage: null };
+  assert.equal(cumulativeIdling([truck, scania, missing]), 25);
+  assert.equal(cumulativeIdling([truck, scania, zero]), 20);
+  assert.equal(cumulativeIdling([zero]), 0);
+  assert.equal(cumulativeIdling([missing, { ...truck, engineHours: 0 }, { ...scania, rawMetrics: {} }]), null);
+});
 test("idle ranking selects the ten highest percentages regardless of idle hours or FE", () => {
   const rows = Array.from({ length: 12 }, (_, index) => ({
     idlePercentage: index, idleHours: 12 - index, efficiency: null,

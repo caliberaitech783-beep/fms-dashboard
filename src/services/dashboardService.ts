@@ -24,7 +24,7 @@ import {
 } from "../utils/formatters";
 import { ALERT_THRESHOLDS } from "../constants/thresholds";
 import { fleetSources, getPortalData, loadMaster, normalizeVehicleModel } from "./dataAccess";
-import { reportTelemetry } from "../utils/dashboardPeriods";
+import { cumulativeIdling, reportTelemetry } from "../utils/dashboardPeriods";
 import { masterCompany, siteFor } from "./equipmentRosterService";
 
 export const dashboardService = {
@@ -144,24 +144,10 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
     }
     const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles).map(row => {
       const parts = byVehicle.get(row.vehicle.id) ?? [];
-      const weighted = (value: (record: FleetTelemetryRecord) => number | null) => {
-        let total = 0;
-        let hours = 0;
-        for (const record of parts) {
-          const reading = value(record);
-          if (reading === null || !Number.isFinite(reading) || !(record.engineHours && record.engineHours > 0)) continue;
-          total += reading * record.engineHours;
-          hours += record.engineHours;
-        }
-        return hours > 0 ? total / hours : null;
-      };
       return {
         ...row,
         hasDistance: parts.some(record => Number.isFinite(record.distanceKm)),
-        idlePercentage: weighted(record => row.vehicle.company === "Scania"
-          ? typeof record.rawMetrics.adjustedIdling === "number" ? record.rawMetrics.adjustedIdling : null
-          : record.idlePercentage),
-        averageDiesel: weighted(record => typeof record.rawMetrics.averageDiesel === "number" ? record.rawMetrics.averageDiesel : record.fuelConsumedLitres !== null && (record.engineHours ?? 0) > 0 ? record.fuelConsumedLitres / record.engineHours! : null),
+        idlePercentage: cumulativeIdling(parts),
       };
     });
     const kpiValues = aggregateDashboardKpis(filteredRecords, filteredVehicles, filters);
@@ -179,11 +165,7 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
     return {
       kpis: buildKpis(kpiValues, filters.company === "Eicher", filteredRecords.some((row) => row.fuelConsumedLitres !== null)),
       periodNotice: notice,
-      vehicleMetrics: performanceRows.map(row => ({
-        name: row.vehicle.vehicleNumber,
-        standstill: row.idlePercentage,
-        averageDiesel: row.averageDiesel,
-      })),
+      fleetIdlingPercentage: cumulativeIdling(filteredRecords),
       productionFuelTrend: aggregateTrendByDate(filteredRecords),
       shiftComparison: aggregateByShift(filteredRecords).map((metric) => ({
         ...metric,
