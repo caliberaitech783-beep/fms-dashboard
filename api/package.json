@@ -6,6 +6,7 @@
   "main": "src/functions/*.js",
   "scripts": {
     "start": "func start",
+    "volvo-ce:diagnose": "node scripts/diagnose-volvo-ce.js",
     "case:diagnose-report": "node scripts/diagnose-case-report.js",
     "scania:diagnose": "node scripts/diagnose-scania-connection.js",
     "scania:import-fleet": "node scripts/import-scania-connected-fleet.js",
