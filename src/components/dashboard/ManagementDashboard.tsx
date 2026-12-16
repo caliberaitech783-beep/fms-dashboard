@@ -46,7 +46,8 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
   const idleColumns: DataTableColumn<VehiclePerformanceRow>[] = [
     ...vehicleColumns.slice(0, 3),
     { header: "Idle", render: (row) => formatHours(row.idleHours), align: "right" },
-    vehicleColumns[4],
+    { header: "Idling %", render: (row) => row.idlePercentage == null ? "—" : `${formatNumber(row.idlePercentage, 1)}%`, align: "right" },
+    ...vehicleColumns.slice(3),
   ];
 
   const eicherLiveColumns: DataTableColumn<EicherLiveDashboardRow>[] = [

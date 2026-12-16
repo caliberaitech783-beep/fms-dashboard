@@ -56,6 +56,7 @@ export interface DashboardOverview {
 export interface VehiclePerformanceRow {
   vehicle: Vehicle;
   hasDistance?: boolean;
+  idlePercentage?: number | null;
   fuelConsumedLitres: number;
   distanceKm: number;
   runningHours: number;

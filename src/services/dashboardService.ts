@@ -100,10 +100,28 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       if (group) group.push(record);
       else byVehicle.set(record.vehicleId, [record]);
     }
-    const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles).map(row => ({
-      ...row,
-      hasDistance: byVehicle.get(row.vehicle.id)?.some(record => Number.isFinite(record.distanceKm)),
-    }));
+    const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles).map(row => {
+      const parts = byVehicle.get(row.vehicle.id) ?? [];
+      const weighted = (value: (record: FleetTelemetryRecord) => number | null) => {
+        let total = 0;
+        let hours = 0;
+        for (const record of parts) {
+          const reading = value(record);
+          if (reading === null || !Number.isFinite(reading) || !(record.engineHours && record.engineHours > 0)) continue;
+          total += reading * record.engineHours;
+          hours += record.engineHours;
+        }
+        return hours > 0 ? total / hours : null;
+      };
+      return {
+        ...row,
+        hasDistance: parts.some(record => Number.isFinite(record.distanceKm)),
+        idlePercentage: weighted(record => row.vehicle.company === "Scania"
+          ? typeof record.rawMetrics.adjustedIdling === "number" ? record.rawMetrics.adjustedIdling : null
+          : record.idlePercentage),
+        averageDiesel: weighted(record => typeof record.rawMetrics.averageDiesel === "number" ? record.rawMetrics.averageDiesel : record.fuelConsumedLitres !== null && (record.engineHours ?? 0) > 0 ? record.fuelConsumedLitres / record.engineHours! : null),
+      };
+    });
     const kpiValues = aggregateDashboardKpis(filteredRecords, filteredVehicles, filters);
     const truckRecords = filteredRecords.filter((record) => record.assetCategory === "Truck");
     const fuel = truckRecords.reduce((sum, record) => sum + (record.fuelConsumedLitres ?? 0), 0);
@@ -119,21 +137,11 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
     return {
       kpis: buildKpis(kpiValues, filters.company === "Eicher", filteredRecords.some((row) => row.fuelConsumedLitres !== null)),
       periodNotice: notice,
-      vehicleMetrics: performanceRows.map((row) => {
-        const parts = byVehicle.get(row.vehicle.id) ?? [];
-        const weighted = (value: (record: FleetTelemetryRecord) => number | null) => {
-          const available = parts.filter((record) => value(record) !== null && (record.engineHours ?? 0) > 0);
-          const hours = available.reduce((sum, record) => sum + record.engineHours!, 0);
-          return hours > 0 ? available.reduce((sum, record) => sum + value(record)! * record.engineHours!, 0) / hours : null;
-        };
-        return {
-          name: row.vehicle.vehicleNumber,
-          standstill: weighted((record) => row.vehicle.company === "Scania"
-            ? typeof record.rawMetrics.adjustedIdling === "number" ? record.rawMetrics.adjustedIdling : null
-            : record.idlePercentage),
-          averageDiesel: weighted((record) => typeof record.rawMetrics.averageDiesel === "number" ? record.rawMetrics.averageDiesel : record.fuelConsumedLitres !== null && (record.engineHours ?? 0) > 0 ? record.fuelConsumedLitres / record.engineHours! : null),
-        };
-      }),
+      vehicleMetrics: performanceRows.map(row => ({
+        name: row.vehicle.vehicleNumber,
+        standstill: row.idlePercentage,
+        averageDiesel: row.averageDiesel,
+      })),
       productionFuelTrend: aggregateTrendByDate(filteredRecords),
       shiftComparison: aggregateByShift(filteredRecords).map((metric) => ({
         ...metric,
