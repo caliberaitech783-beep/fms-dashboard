@@ -23,7 +23,8 @@ import {
   formatNumber,
 } from "../utils/formatters";
 import { ALERT_THRESHOLDS } from "../constants/thresholds";
-import { fleetSources, getPortalData, loadMaster } from "./dataAccess";
+import { fleetSources, getPortalData, loadMaster, normalizeVehicleModel } from "./dataAccess";
+import { reportTelemetry } from "../utils/dashboardPeriods";
 import { masterCompany, siteFor } from "./equipmentRosterService";
 
 export const dashboardService = {
@@ -47,13 +48,18 @@ export const dashboardService = {
       }
     };
     const parts = sources.map(name => ({
-      name, vehicles: [] as Vehicle[], records: [] as FleetTelemetryRecord[], notice: "", done: false,
+      name, vehicles: [] as Vehicle[], records: [] as FleetTelemetryRecord[], notice: "", done: false, liveReady: false,
     }));
     const render = () => {
       const waiting = parts.filter(part => !part.done).map(part => part.name);
       const messages = new Set(parts.map(part => part.notice).filter(Boolean));
       if (waiting.length) messages.add(`Partial totals · Updating ${waiting.join(", ")}…`);
-      return buildOverview(filters, parts.flatMap(part => part.vehicles), parts.flatMap(part => part.records), [...messages].join(" "));
+      const overview = buildOverview(filters, parts.flatMap(part => part.vehicles), parts.flatMap(part => part.records), [...messages].join(" "));
+      if (parts.some(part => !part.liveReady && part.records.length)) {
+        const running = overview.kpis.find(kpi => kpi.label === "Running Vehicles");
+        if (running) running.value = "–";
+      }
+      return overview;
     };
     // Coalesce responses from the same tick without blocking on the slowest OEM.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -65,10 +71,46 @@ export const dashboardService = {
       }, 40);
     };
     const prepared = prepare();
+    // A saved shift can arrive well before the provider's live vehicle directory.
+    // Match it only to this site's roster and replace the entire preview on live arrival.
+    const showReport = async (part: typeof parts[number]) => {
+      await prepared;
+      const report = reports.get(part.name);
+      if (!report || !onProgress) return;
+      const [preview, master] = await Promise.all([report, loadMaster()]);
+      if (!preview?.rows.length || signal?.aborted || part.liveReady) return;
+      const company = part.name;
+      if (company !== "Volvo" && company !== "Scania") return;
+      const roster = master.flatMap<Vehicle>(row => {
+        if (masterCompany(row) !== company) return [];
+        const site = siteFor(row.location);
+        if (!site || site.id !== filters.siteId) return [];
+        return [normalizeVehicleModel({
+          id: `equipment-${row.id}`, vehicleNumber: row.equipment, trackerId: row.serialNumber,
+          source: company === "Volvo" ? "VOLVO_RFMS_LIVE" : "SCANIA_RFMS_LIVE",
+          company, assetCategory: "Truck", assetType: "Truck", modelNumber: row.model || null,
+          siteId: site.id, siteName: site.name, contractType: site.contractType || null,
+          status: "unknown", active: true, fuelMeasurementUnit: "km/L", trackerProvider: company,
+          capacityM3: null, commissioningDate: null, fuelTankCapacityLitres: null, standardFuelNorm: null,
+        })];
+      });
+      const vehicles = filterVehicles(roster, filters);
+      const records = reportTelemetry(preview, vehicles);
+      if (!records.length) return;
+      const matched = new Set(records.map(row => row.vehicleId));
+      part.vehicles = vehicles.filter(vehicle => matched.has(vehicle.id));
+      part.records = records;
+      part.notice = `Showing ${company} shift report while loading live status.`;
+      publish();
+    };
     try {
       await Promise.all(parts.map(async part => {
+        void showReport(part).catch(() => { /* The live path handles report errors. */ });
         const [data] = await Promise.all([getPortalData(part.name), prepared]);
         signal?.throwIfAborted();
+        part.liveReady = true;
+        part.records = [];
+        part.notice = "";
         part.vehicles = filterVehicles(data.vehicles, filters);
         if (data.unavailable?.length) part.notice = `${part.name} unavailable. Totals are partial.`;
         if (part.vehicles.length) {
