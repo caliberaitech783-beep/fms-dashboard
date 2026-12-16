@@ -29,5 +29,9 @@ export function dashboardRankings(rows: VehiclePerformanceRow[]) {
   }
   const highEfficiencyVehicles = rank(-1);
   const lowEfficiencyVehicles = rank(1);
-  return { highEfficiencyVehicles, lowEfficiencyVehicles };
+  const idleVehicles = rows
+    .filter(row => Number.isFinite(row.idlePercentage))
+    .sort((a, b) => b.idlePercentage! - a.idlePercentage!)
+    .slice(0, 10);
+  return { highEfficiencyVehicles, lowEfficiencyVehicles, idleVehicles };
 }

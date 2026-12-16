@@ -9,6 +9,15 @@ import { dashboardRankings } from "../src/utils/dashboardRankings.ts";
 import type { VehiclePerformanceRow } from "../src/types/dashboard.ts";
 const filters = { dateFrom: "2026-09-16", dateTo: "2026-09-16", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule", shift: "All", siteId: "site-wcl-sasti-ocm", region: "WCL", company: "All", assetCategory: "All", assetType: "All", contractType: "All", modelNumber: "All", status: "All", vehicleNumber: "", lead: "All" } as DashboardFilters;
 const now = new Date("2026-09-18T12:00:00+05:30");
+test("idle ranking selects the ten highest percentages regardless of idle hours or FE", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    idlePercentage: index, idleHours: 12 - index, efficiency: null,
+  } as VehiclePerformanceRow));
+  const missing = { ...rows[0], idlePercentage: null };
+  const invalid = { ...rows[0], idlePercentage: NaN };
+  assert.deepEqual(dashboardRankings([missing, invalid, ...rows]).idleVehicles, rows.slice(2).reverse());
+  assert.deepEqual(dashboardRankings([missing, invalid, rows[0]]).idleVehicles, [rows[0]]);
+});
 test("FE ranks highest first, then lowest first without repeats or missing values", () => {
   const rows = Array.from({ length: 19 }, (_, index) => ({
     vehicle: { id: String(index), vehicleNumber: "V" + index, assetCategory: "Truck" },

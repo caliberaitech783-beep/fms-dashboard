@@ -205,9 +205,6 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       categoryFuel: aggregateByCategory(filteredRecords, filteredVehicles),
       runningIdleTrend: aggregateRunningIdleTrend(filteredRecords),
       ...dashboardRankings(performanceRows),
-      idleVehicles: [...performanceRows]
-        .sort((a, b) => b.idleHours - a.idleHours)
-        .slice(0, 10),
       criticalAlerts: alerts.filter((alert) => alert.severity === "critical").slice(0, 10),
       integrationHealth: [],
       eicherLiveLocations: filters.company === "Eicher"
