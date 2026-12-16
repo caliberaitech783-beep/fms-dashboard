@@ -82,6 +82,7 @@ async function loadPortalData(company: string): Promise<PortalData> {
       siteId: vehicle.siteId,
       siteName: vehicle.siteName || null,
       vehicleNumber: vehicle.vehicleNumber,
+      assetCategory: vehicle.assetCategory,
       company: vehicle.company,
       modelNumber: vehicle.modelNumber,
     };

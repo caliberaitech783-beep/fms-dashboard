@@ -8,6 +8,14 @@ function isAll(value: string | undefined): boolean {
   return !value || value === "All";
 }
 
+export function rosterCategory(vehicle: Vehicle, category: string): Vehicle["assetCategory"] {
+  // Broad equipment-master groups must not override the truck telematics feed.
+  if ((vehicle.source === "VOLVO_RFMS_LIVE" || vehicle.source === "SCANIA_RFMS_LIVE")
+    && vehicle.assetCategory === "Truck") return "Truck";
+  if (/truck|tipper|haul/i.test(category)) return "Truck";
+  return category ? "HEMM" : vehicle.assetCategory;
+}
+
 export function isLiveOemSource(source: string | undefined): boolean {
   return source === "VOLVO_RFMS_LIVE"
     || source === "SCANIA_RFMS_LIVE"
