@@ -17,7 +17,7 @@ import {
 import type { DashboardOverview, EicherLiveDashboardRow, VehiclePerformanceRow } from "../../types/dashboard";
 import { formatDateTime, formatEfficiency, formatHours, formatLitres, formatNumber } from "../../utils/formatters";
 import { KpiCard } from "../cards/KpiCard";
-import { ChartFrame } from "../charts/ChartFrame";
+import "./management.css";
 import { DataTable, type DataTableColumn } from "../ui/DataTable";
 import { LoadingState } from "../ui/LoadingState";
 import { Panel } from "../ui/Panel";
@@ -38,12 +38,12 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
 
   const vehicleColumns: DataTableColumn<VehiclePerformanceRow>[] = [
     { header: "Vehicle", render: (row) => row.vehicle.vehicleNumber },
-    { header: "Category", render: (row) => row.vehicle.assetCategory },
-    { header: "OEM / Model", render: (row) => `${row.vehicle.company} ${row.vehicle.modelNumber}` },
     { header: "Fuel", render: (row) => formatLitres(row.fuelConsumedLitres), align: "right" },
     { header: "Run", render: (row) => formatHours(row.runningHours), align: "right" },
     { header: "Idle", render: (row) => formatHours(row.idleHours), align: "right" },
     { header: "Efficiency", render: (row) => formatEfficiency(row.efficiency, row.vehicle.assetCategory === "Truck" ? "km/L" : "L/hr"), align: "right" },
+    { header: "Category", render: (row) => row.vehicle.assetCategory },
+    { header: "OEM / Model", render: (row) => `${row.vehicle.company} ${row.vehicle.modelNumber}` },
   ];
 
   const eicherLiveColumns: DataTableColumn<EicherLiveDashboardRow>[] = [
@@ -59,69 +59,75 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
     { header: "Last Update", render: (row) => formatDateTime(row.lastSuccessfulUpdate), className: "min-w-36" },
   ];
   const showEicherLiveLocations = Array.isArray(overview.eicherLiveLocations);
+  const waiting = loading && !overview.vehicleMetrics?.length;
+  const models = overview.modelPerformance.filter(row => row.efficiencyUnit === "km/L");
+  const notice = overview.periodNotice || (loading ? "Updating dashboard…" : "");
+  const placeholder = <div className="chart-message">{waiting ? "Loading shift data…" : "No readings for this selection"}</div>;
 
   return (
-    <div className="space-y-6" aria-busy={loading}>
-      {loading && <p role="status" className="text-sm text-coal-500">Updating selected filters and period data...</p>}
-      {overview.periodNotice && <p role="status" className="rounded-md border border-coal-200 bg-coal-50 px-4 py-3 text-sm text-coal-600">{overview.periodNotice}</p>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="management-board" aria-busy={loading}>
+      {notice && <p role="status" className="text-xs text-coal-600">{notice}</p>}
+      <div className="management-kpis grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {overview.kpis.map((metric, index) => {
           const Icon = kpiIcons[index] ?? Activity;
           return <KpiCard key={metric.label} metric={metric} icon={<Icon className="h-5 w-5" />} />;
         })}
       </div>
 
-      {showEicherLiveLocations && (
-        <Panel title="Eicher Live Location Data" subtitle="Latest VECV location records for the selected Eicher fleet">
+      {showEicherLiveLocations ? (
+        <Panel className="management-locations" title="Eicher Live Location Data" subtitle="Latest VECV location records for the selected Eicher fleet">
           <DataTable
             columns={eicherLiveColumns}
             rows={overview.eicherLiveLocations ?? []}
             getRowKey={(row) => row.vehicleId}
           />
         </Panel>
-      )}
+      ) : <>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <ChartFrame height={360} title="Truck Model Efficiency · km/L" subtitle="Distance travelled per litre of fuel">
+      <div className="management-charts grid grid-cols-1 gap-2 lg:grid-cols-2">
+        <Panel title="Truck Model Efficiency · km/L" subtitle="Distance travelled per litre of fuel">
+          {!models.length ? placeholder :
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart margin={{ top: 28, right: 12, left: 0, bottom: 0 }} data={overview.modelPerformance.filter((row) => row.efficiencyUnit === "km/L")}>
+            <BarChart margin={{ top: 20, right: 12, left: 0, bottom: 0 }} data={models}>
               <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
-              <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
-              <YAxis />
+              <XAxis dataKey="name" fontSize={11} minTickGap={6} height={24} />
+              <YAxis width={38} fontSize={11} />
               <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2) + " km/L", "Efficiency"]} />
               <Bar isAnimationActive={false} maxBarSize={44} dataKey="efficiency" name="km/L" fill="#6840a7" radius={[4, 4, 0, 0]}>
                 <LabelList dataKey="efficiency" position="top" fill="#23253e" fontSize={12} formatter={formatBarValue} />
               </Bar>
             </BarChart>
-          </ResponsiveContainer>
-        </ChartFrame>
-        <ChartFrame height={360} title="Idling · %" subtitle="Scania: adjusted idling; other OEMs: reported idling">
+          </ResponsiveContainer>}
+        </Panel>
+        <Panel title="Idling · %" subtitle="Scania: adjusted idling; other OEMs: reported idling">
+          {!overview.vehicleMetrics?.some(row => row.standstill !== null) ? placeholder :
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart margin={{ top: 28, right: 12, left: 0, bottom: 0 }} data={overview.vehicleMetrics ?? []}>
+            <BarChart margin={{ top: 10, right: 12, left: 0, bottom: 0 }} data={overview.vehicleMetrics}>
               <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
-              <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
-              <YAxis />
+              <XAxis dataKey="name" fontSize={11} minTickGap={6} height={24} />
+              <YAxis width={38} fontSize={11} />
               <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2), "%"]} />
               <Bar isAnimationActive={false} maxBarSize={44} dataKey="standstill" name="Idling %" fill="#ef5360" radius={[4, 4, 0, 0]} />
             </BarChart>
-          </ResponsiveContainer>
-        </ChartFrame>
+          </ResponsiveContainer>}
+        </Panel>
 
 
 
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Panel title="Top 10 High Fuel-consuming Vehicles">
-          <DataTable columns={vehicleColumns} rows={overview.highFuelVehicles} getRowKey={(row) => row.vehicle.id} />
-        </Panel>
-        <Panel title="Top 10 Low-efficiency Vehicles">
-          <DataTable columns={vehicleColumns} rows={overview.lowEfficiencyVehicles} getRowKey={(row) => row.vehicle.id} />
-        </Panel>
-        <Panel title="Top 10 Idle Vehicles">
-          <DataTable columns={vehicleColumns} rows={overview.idleVehicles} getRowKey={(row) => row.vehicle.id} />
-        </Panel>
+      <div className="management-ranks grid grid-cols-1 gap-2 lg:grid-cols-3">
+        {[
+          { title: "Top 10 High Fuel-consuming Vehicles", rows: overview.highFuelVehicles },
+          { title: "Top 10 Low-efficiency Vehicles", rows: overview.lowEfficiencyVehicles },
+          { title: "Top 10 Idle Vehicles", rows: overview.idleVehicles },
+        ].map(({ title, rows }) => (
+          <Panel key={title} title={title}>
+            {rows.length ? <DataTable columns={vehicleColumns} rows={rows} getRowKey={row => row.vehicle.id} /> : placeholder}
+          </Panel>
+        ))}
       </div>
+      </>}
 
     </div>
   );

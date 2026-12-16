@@ -1,4 +1,4 @@
-import { dashboardPeriodRecords } from "./dashboardPeriodService";
+import { dashboardPeriodRecords, startDashboardPeriod } from "./dashboardPeriodService";
 import { filterVehicles } from "../utils/filters";
 import { withModelEfficiency } from "../utils/modelEfficiency";
 import type { DashboardOverview, KpiMetric, NamedMetric } from "../types/dashboard";
@@ -26,11 +26,20 @@ import { getFilteredPortalData } from "./dataAccess";
 
 export const dashboardService = {
   async getOverview(filters: DashboardFilters, onProgress?: (overview: DashboardOverview) => void, signal?: AbortSignal): Promise<DashboardOverview> {
+    const now = new Date();
+    const started = startDashboardPeriod(filters, now);
     const data = await getFilteredPortalData(filters);
     const { sites, vehicles, integrations } = data;
     const filteredVehicles = filterVehicles(vehicles, filters);
     signal?.throwIfAborted();
     const build = (filteredRecords: FleetTelemetryRecord[], notice: string): DashboardOverview => {
+    const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles);
+    const byVehicle = new Map<string, FleetTelemetryRecord[]>();
+    for (const record of filteredRecords) {
+      const group = byVehicle.get(record.vehicleId);
+      if (group) group.push(record);
+      else byVehicle.set(record.vehicleId, [record]);
+    }
     const kpiValues = aggregateDashboardKpis(filteredRecords, filteredVehicles, filters);
     const truckRecords = filteredRecords.filter((record) => record.assetCategory === "Truck");
     const fuel = truckRecords.reduce((sum, record) => sum + (record.fuelConsumedLitres ?? 0), 0);
@@ -46,8 +55,8 @@ export const dashboardService = {
     return {
       kpis: buildKpis(kpiValues, filters.company === "Eicher", filteredRecords.some((row) => row.fuelConsumedLitres !== null)),
       periodNotice: notice,
-      vehicleMetrics: getVehiclePerformanceRows(filteredRecords, filteredVehicles).map((row) => {
-        const parts = filteredRecords.filter((record) => record.vehicleId === row.vehicle.id);
+      vehicleMetrics: performanceRows.map((row) => {
+        const parts = byVehicle.get(row.vehicle.id) ?? [];
         const weighted = (value: (record: FleetTelemetryRecord) => number | null) => {
           const available = parts.filter((record) => value(record) !== null && (record.engineHours ?? 0) > 0);
           const hours = available.reduce((sum, record) => sum + record.engineHours!, 0);
@@ -81,17 +90,17 @@ export const dashboardService = {
       statusDistribution,
       categoryFuel: aggregateByCategory(filteredRecords, vehicles),
       runningIdleTrend: aggregateRunningIdleTrend(filteredRecords),
-      highFuelVehicles: getVehiclePerformanceRows(filteredRecords, filteredVehicles)
+      highFuelVehicles: [...performanceRows]
         .sort((a, b) => b.fuelConsumedLitres - a.fuelConsumedLitres)
         .slice(0, 10),
-      lowEfficiencyVehicles: getVehiclePerformanceRows(filteredRecords, filteredVehicles)
+      lowEfficiencyVehicles: [...performanceRows]
         .sort((a, b) => {
           const aVariance = calculateVarianceFromNorm(a.efficiency, a.vehicle.standardFuelNorm, a.vehicle.fuelMeasurementUnit) ?? 0;
           const bVariance = calculateVarianceFromNorm(b.efficiency, b.vehicle.standardFuelNorm, b.vehicle.fuelMeasurementUnit) ?? 0;
           return a.vehicle.fuelMeasurementUnit === "km/L" ? aVariance - bVariance : bVariance - aVariance;
         })
         .slice(0, 10),
-      idleVehicles: getVehiclePerformanceRows(filteredRecords, filteredVehicles)
+      idleVehicles: [...performanceRows]
         .sort((a, b) => b.idleHours - a.idleHours)
         .slice(0, 10),
       criticalAlerts: alerts.filter((alert) => alert.severity === "critical").slice(0, 10),
@@ -101,10 +110,10 @@ export const dashboardService = {
         : undefined,
     };
     };
-    onProgress?.(build([], "Loading selected-period consumption..."));
+    onProgress?.(build([], "Loading shift data…"));
     const periodData = await dashboardPeriodRecords(filters, filteredVehicles, data.records, data.filteredRecords, (records) => {
       onProgress?.(build(records, "Loading remaining site/shift data. Totals are partial until the update completes."));
-    }, signal);
+    }, signal, now, started);
     return build(periodData.records, periodData.notice);
   },
 };

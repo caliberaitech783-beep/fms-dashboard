@@ -4,12 +4,36 @@ import { reportTelemetry, selectedShiftPeriods } from "../utils/dashboardPeriods
 import { fetchVolvoDriverStandstillReport } from "./volvoDriverReportService";
 import { fetchScaniaDriverStandstillReport } from "./scaniaReportService";
 
-export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles: Vehicle[], snapshots: FleetTelemetryRecord[], filteredRecords: FleetTelemetryRecord[], onProgress?: (records: FleetTelemetryRecord[]) => void, signal?: AbortSignal) {
+function fetchPeriod(period: DashboardFilters, now: Date) {
+  return period.company === "Volvo" ? fetchVolvoDriverStandstillReport(period, { requestedAt: now }) : fetchScaniaDriverStandstillReport(period);
+}
+
+// Only start a single, unambiguous shift before the fleet roster arrives.
+export function startDashboardPeriod(filters: DashboardFilters, now: Date) {
+  if (filters.siteId === "All" || !["Volvo", "Scania"].includes(filters.company) || filters.assetCategory === "HEMM") return;
+  try {
+    const periods = selectedShiftPeriods(filters, now);
+    if (periods.length === 1) return fetchPeriod(periods[0], now).catch(() => null);
+  } catch { /* Report invalid ranges through the normal period validation below. */ }
+}
+
+function waitForReport(signal?: AbortSignal) {
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 5000);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
+export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles: Vehicle[], snapshots: FleetTelemetryRecord[], filteredRecords: FleetTelemetryRecord[], onProgress?: (records: FleetTelemetryRecord[]) => void, signal?: AbortSignal, now = new Date(), started?: ReturnType<typeof startDashboardPeriod>) {
   const records = filteredRecords.filter((record) => !isLiveOemSource(record.source));
   const live = vehicles.filter((vehicle) => isLiveOemSource(vehicle.source));
   const jobs: Array<() => Promise<void>> = [];
   const issues = new Set<string>();
-  const now = new Date();
   const sites = [...new Set(live.map((vehicle) => vehicle.siteId).filter((site): site is string => Boolean(site)))];
   for (const siteId of sites) {
     for (const company of ["Volvo", "Scania"] as const) {
@@ -20,16 +44,34 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
       catch (error) { issues.add((error as Error).message); continue; }
       for (const period of periods) jobs.push(async () => {
         try {
-          const preview = company === "Volvo" ? await fetchVolvoDriverStandstillReport(period) : await fetchScaniaDriverStandstillReport(period);
+          let preview = await (started ?? fetchPeriod(period, now));
+          // Keep the same cutoff for the queued job, even across a shift boundary.
+          for (let attempt = 0; preview?.processing && signal && !signal.aborted && attempt < 24; attempt++) {
+            await waitForReport(signal);
+            if (signal.aborted) return;
+            preview = await fetchPeriod(period, now);
+          }
+          if (!preview || preview.processing) {
+            issues.add(preview ? `${company}: report still processing. Refresh shortly.` : `${company}: shift report unavailable.`);
+            return;
+          }
           const rows = reportTelemetry(preview, siteVehicles, snapshots);
           records.push(...rows);
           if (!preview.period || preview.error || !rows.length) issues.add(`${company}: some selected site/shift data is unavailable.`);
         } catch { issues.add(`${company}: some selected site/shift data is unavailable.`); }
-        finally { onProgress?.([...records]); }
+        finally {
+          completed++;
+          if (completed < jobs.length && !signal?.aborted && Date.now() - lastProgress >= 150) {
+            lastProgress = Date.now();
+            onProgress?.([...records]);
+          }
+        }
       });
     }
   }
   let next = 0;
+  let completed = 0;
+  let lastProgress = 0;
   await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
     while (!signal?.aborted && next < jobs.length) await jobs[next++]();
   }));
