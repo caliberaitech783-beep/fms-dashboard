@@ -45,7 +45,7 @@ export interface DashboardOverview {
   statusDistribution: StatusDistribution[];
   categoryFuel: NamedMetric[];
   runningIdleTrend: NamedMetric[];
-  highFuelVehicles: VehiclePerformanceRow[];
+  highEfficiencyVehicles: VehiclePerformanceRow[];
   lowEfficiencyVehicles: VehiclePerformanceRow[];
   idleVehicles: VehiclePerformanceRow[];
   criticalAlerts: Alert[];

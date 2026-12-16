@@ -9,17 +9,34 @@ import { dashboardRankings } from "../src/utils/dashboardRankings.ts";
 import type { VehiclePerformanceRow } from "../src/types/dashboard.ts";
 const filters = { dateFrom: "2026-09-16", dateTo: "2026-09-16", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule", shift: "All", siteId: "site-wcl-sasti-ocm", region: "WCL", company: "All", assetCategory: "All", assetType: "All", contractType: "All", modelNumber: "All", status: "All", vehicleNumber: "", lead: "All" } as DashboardFilters;
 const now = new Date("2026-09-18T12:00:00+05:30");
-test("high fuel takes precedence and low efficiency backfills with unique trucks", () => {
+test("FE ranks highest first, then lowest first without repeats or missing values", () => {
   const rows = Array.from({ length: 19 }, (_, index) => ({
-    vehicle: { id: String(index), vehicleNumber: "V" + index, fuelMeasurementUnit: "km/L" },
-    fuelConsumedLitres: 100 - index, efficiency: index % 2 ? 1 : 2,
+    vehicle: { id: String(index), vehicleNumber: "V" + index, assetCategory: "Truck" },
+    fuelConsumedLitres: 100 - index, efficiency: index / 10,
   } as VehiclePerformanceRow));
-  const duplicate = { ...rows[0], vehicle: { ...rows[0].vehicle, id: "second", vehicleNumber: "v-0" } };
-  const result = dashboardRankings([...rows, duplicate]);
-  assert.deepEqual(result.highFuelVehicles, rows.slice(0, 10));
-  assert.equal(result.lowEfficiencyVehicles.length, 9);
-  assert.deepEqual(result.lowEfficiencyVehicles.map(row => row.vehicle.id), ["11","13","15","17","10","12","14","16","18"]);
+  const duplicate = { ...rows[0], vehicle: { ...rows[18].vehicle, id: "second", vehicleNumber: "v-18" } };
+  const missing = { ...rows[0], vehicle: { ...rows[0].vehicle, id: "missing", vehicleNumber: "none" }, efficiency: null };
+  const result = dashboardRankings([...rows, duplicate, missing]);
+  assert.deepEqual(result.highEfficiencyVehicles, rows.slice(9).reverse());
+  assert.deepEqual(result.lowEfficiencyVehicles, rows.slice(0, 9));
   assert.equal(dashboardRankings(rows.slice(0, 8)).lowEfficiencyVehicles.length, 0);
+});
+test("14 trucks are split by unrounded km/L with four distinct bottom vehicles", () => {
+  const readings = [
+    ["V950", 65.7, 33.1], ["V603", 65.7, 32.6], ["V949", 62.9, 31.2],
+    ["V606", 59.1, 30.9], ["V604", 58.5, 30], ["V501", 57.4, 30],
+    ["V944", 57, 27], ["V590", 55.8, 28.2], ["V500", 53.7, 26.7],
+    ["V605", 52.3, 25.7], ["V503", 49.5, 24.9], ["V502", 35.1, 19.3],
+    ["V947", 35.6, 20.4], ["V956", 39.6, 23.7],
+  ] as const;
+  const rows = readings.map(([id, fuel, distance]) => ({
+    vehicle: { id, vehicleNumber: id, assetCategory: "Truck" },
+    fuelConsumedLitres: fuel, distanceKm: distance, efficiency: distance / fuel,
+  } as VehiclePerformanceRow));
+  const { highEfficiencyVehicles, lowEfficiencyVehicles } = dashboardRankings(rows);
+  const ids = (list: VehiclePerformanceRow[]) => list.map(row => row.vehicle.id);
+  assert.deepEqual(ids(highEfficiencyVehicles), ["V956", "V947", "V502", "V606", "V501", "V604", "V590", "V950", "V503", "V500"]);
+  assert.deepEqual(ids(lowEfficiencyVehicles), ["V944", "V605", "V949", "V603"]);
 });
 test("Sasti Volvo rFMS trucks stay in the truck chart even with a generic master category", () => {
   const truck = { vehicleNumber: "V1", siteId: filters.siteId, company: "Volvo", modelNumber: "VOLVO FMX500E", source: "VOLVO_RFMS_LIVE", assetCategory: "Truck" } as Vehicle;
