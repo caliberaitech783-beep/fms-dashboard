@@ -6,6 +6,17 @@ import { applyFleetFilterChange } from "../src/utils/filterState.ts";
 import type { DashboardFilters, Vehicle, FleetTelemetryRecord } from "../src/types/fleet.ts";
 import type { ReportPreview } from "../src/types/reports.ts";
 import { dashboardRankings } from "../src/utils/dashboardRankings.ts";
+import { matchCeEquipment } from "../src/utils/volvoCe.ts";
+import type { EquipmentRecord } from "../src/services/equipmentMasterService.ts";
+test("Volvo CE uses the exact PIN before serial and leaves ambiguous sites unassigned", () => {
+  const machine = { pin: "VCE-123", chassis: null, serial: "123" };
+  const row = { serialNumber: "vce123", oem: "Volvo" } as EquipmentRecord;
+  const serial = { serialNumber: "123", oem: "Volvo" } as EquipmentRecord;
+  assert.equal(matchCeEquipment(machine, [serial, row]), row);
+  assert.equal(matchCeEquipment(machine, [serial]), serial);
+  assert.equal(matchCeEquipment(machine, [row, row]), undefined);
+  assert.equal(matchCeEquipment(machine, [{ ...serial, oem: "Case" }]), undefined);
+});
 import type { VehiclePerformanceRow } from "../src/types/dashboard.ts";
 const filters = { dateFrom: "2026-09-16", dateTo: "2026-09-16", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule", shift: "All", siteId: "site-wcl-sasti-ocm", region: "WCL", company: "All", assetCategory: "All", assetType: "All", contractType: "All", modelNumber: "All", status: "All", vehicleNumber: "", lead: "All" } as DashboardFilters;
 const now = new Date("2026-09-18T12:00:00+05:30");

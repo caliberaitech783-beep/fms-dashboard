@@ -3,6 +3,7 @@ import type { DashboardOverview } from "../types/dashboard";
 import type { Alert, DashboardFilters, IntegrationSource, Report, WhatsAppDeliveryLog, WhatsAppReportSchedule } from "../types/fleet";
 import type { FleetVehicleRow } from "../services/fleetService";
 import { dashboardService } from "../services/dashboardService";
+import { isVolvoCeView, loadCeFleet, type CeFleet } from "../services/volvoCeService";
 import { fleetService } from "../services/fleetService";
 import { alertService } from "../services/alertService";
 import { integrationService } from "../services/integrationService";
@@ -10,6 +11,7 @@ import { reportService } from "../services/reportService";
 import { whatsappReportService } from "../services/whatsappReportService";
 
 export interface DashboardDataState {
+  ceFleet?: CeFleet;
   overview: DashboardOverview | null;
   fleetRows: FleetVehicleRow[];
   alerts: Alert[];
@@ -38,6 +40,7 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
   useEffect(() => {
     let mounted = true;
     const controller = new AbortController();
+    const useCe = section === "management" && isVolvoCeView(filters);
 
     const changed = previousFilters.current !== filters;
     previousFilters.current = filters;
@@ -49,6 +52,11 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
     const load = async () => {
       switch (section) {
         case "management":
+          if (useCe) {
+            const ceFleet = await loadCeFleet();
+            update({ ceFleet, error: null });
+            break;
+          }
           update({ overview: await dashboardService.getOverview(filters, (overview) => {
             if (mounted) setState(current => {
               const keepCompleted = !changed && current.overview && !current.overview.periodNotice;
@@ -86,7 +94,11 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
         }));
       }); }, changed ? 120 : 0);
 
+    const refreshCe = useCe ? window.setInterval(() => {
+      void load().catch(() => update({ error: "Volvo CE refresh failed. Please retry." }));
+    }, 15 * 60000) : undefined;
     return () => {
+      window.clearInterval(refreshCe);
       window.clearTimeout(timer);
       mounted = false;
       controller.abort();
