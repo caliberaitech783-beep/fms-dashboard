@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, RefreshCw, Trash2, Filter, Plus, Printer, Search, Upload, X } from "lucide-react";
 import { equipmentMasterService, type EquipmentRecord } from "../../services/equipmentMasterService";
-import { equipmentColumns, equipmentCsv, parseEquipmentCsv } from "../../utils/equipmentCsv";
+import { equipmentColumns, equipmentCsv, parseEquipmentCsv, preserveEquipmentDetails } from "../../utils/equipmentCsv";
 import "./equipmentMaster.css";
 
 const emptyRecord: EquipmentRecord = { id: "", equipment: "", serialNumber: "", category: "", model: "", oem: "", location: "", roadStatus: "Unknown" };
-const blankFilters = { roadStatus: "", location: "", category: "" };
+const blankFilters = { oem: "", location: "", category: "" };
 function download(rows: EquipmentRecord[], name = "equipment-master.csv") {
   const url = URL.createObjectURL(new Blob([equipmentCsv(rows)], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
@@ -50,7 +50,8 @@ export function EquipmentMasterDashboard() {
   async function save(values: EquipmentRecord[]) {
     setSaving(true); setMessage("");
     try {
-      await equipmentMasterService.save(values);
+      const current = await equipmentMasterService.list();
+      await equipmentMasterService.save(preserveEquipmentDetails(values, current));
       setRows(await equipmentMasterService.list()); setRecord(null); setImportOpen(false); setImportRows([]);
       setMessage(`${values.length} record${values.length === 1 ? "" : "s"} saved.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save records."); }
@@ -99,8 +100,8 @@ export function EquipmentMasterDashboard() {
         if (event.target.value === "clear") setSelected(new Set());
         if (event.target.value === "export") download(chosen);
       }}><option value="">Actions</option><option value="all">Select filtered records</option><option value="clear">Clear selection</option><option value="export" disabled={!chosen.length}>Export selected ({chosen.length})</option></select>
-      {([['roadStatus', 'All road statuses'], ['location', 'All locations'], ['category', 'All categories']] as const).map(([key, label]) => <select key={key} aria-label={label} value={filters[key]} onChange={event => setFilters({ ...filters, [key]: event.target.value })}>
-        <option value="">{label}</option>{(key === "roadStatus" ? ["On road", "Off road", "Unknown"] : [...new Set(rows.map(row => row[key]).filter(Boolean))].sort()).map(value => <option key={value}>{value}</option>)}
+      {([['oem', 'All makes'], ['location', 'All locations'], ['category', 'All categories']] as const).map(([key, label]) => <select key={key} aria-label={label} value={filters[key]} onChange={event => setFilters({ ...filters, [key]: event.target.value })}>
+        <option value="">{label}</option>{[...new Set(rows.map(row => row[key]).filter(Boolean))].sort().map(value => <option key={value}>{value}</option>)}
       </select>)}
       <button onClick={() => setFilters({ ...filters })}><Filter size={17} />Filter</button>
     </div>
@@ -115,9 +116,12 @@ export function EquipmentMasterDashboard() {
     {(record || importOpen) && <div className="em-overlay" onKeyDown={event => { if (event.key === "Escape" && !saving) { setRecord(null); setImportOpen(false); } }}><div className="em-dialog" role="dialog" aria-modal="true" aria-labelledby="em-dialog-title">
       <div className="em-dialog-heading"><h2 id="em-dialog-title">{record ? record.id ? "Edit equipment" : "Add equipment" : "Import equipment"}</h2><button aria-label="Close dialog" disabled={saving} onClick={() => { setRecord(null); setImportOpen(false); }}><X size={20} /></button></div>
       {record ? <form onSubmit={event => { event.preventDefault(); void save([record]); }}>
-        {equipmentColumns.map(([key, label]) => <label key={key}>{label}{key === "roadStatus" ? <select value={record[key] || ""} onChange={event => setRecord({ ...record, [key]: event.target.value })}>{["On road", "Off road", "Unknown"].map(value => <option key={value}>{value}</option>)}</select> : <input autoFocus={key === "equipment"} required={key === "equipment" || key === "serialNumber"} readOnly={key === "serialNumber" && Boolean(record.id)} maxLength={200} value={record[key] || ""} onChange={event => setRecord({ ...record, [key]: event.target.value })} />}</label>)}
+        {equipmentColumns.map(([key, label]) => <label key={key}>{label}
+          <input autoFocus={key === "equipment"} required={key === "equipment" || key === "serialNumber"} readOnly={key === "serialNumber" && Boolean(record.id)} maxLength={200} value={record[key] || ""} onChange={event => setRecord({ ...record, [key]: event.target.value })} />
+        </label>)}
         <button className="em-add" disabled={saving}>{saving ? "Saving…" : "Save record"}</button>
-      </form> : <div className="em-import"><p>Import a CSV file with equipment, serial number, category, model, OEM, location and road status. Matching serial numbers update existing Equipment Master records.</p>
+      </form> : <div className="em-import"><p>Use the six-column CSV template. Equipment / Door no and Serial number / VIN are required. Matching serial numbers update existing records.</p>
+        <p>{equipmentColumns.map(([, label]) => label).join(" · ")}</p>
         <button onClick={() => download([], "equipment-master-template.csv")}>Download CSV template</button>
         <input autoFocus type="file" accept=".csv,text/csv" aria-label="Equipment CSV file" disabled={saving} onChange={async event => { setImportRows([]); const file = event.target.files?.[0]; if (!file) return; try { if (file.size > 2_000_000) throw new Error("Use a CSV smaller than 2 MB."); setImportRows(parseEquipmentCsv(await file.text())); setMessage(""); } catch (error) { setMessage((error as Error).message); } }} />
         <p>{importRows.length} records ready to import</p><button className="em-add" disabled={saving || !importRows.length} onClick={() => void save(importRows)}>{saving ? "Importing…" : "Import records"}</button>
