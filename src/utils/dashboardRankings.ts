@@ -18,13 +18,16 @@ export function dashboardRankings(rows: VehiclePerformanceRow[]) {
     return result;
   }
 
-  const highFuelVehicles = takeUnique([...rows].sort((a, b) => b.fuelConsumedLitres - a.fuelConsumedLitres));
-  // Keep unlike units separate. Lower km/L and higher L/hr are less efficient.
-  const lowEfficiencyVehicles = takeUnique(rows.filter(row => Number.isFinite(row.efficiency))
-    .sort((a, b) => {
-      const truck = a.vehicle.fuelMeasurementUnit === "km/L";
-      if (truck !== (b.vehicle.fuelMeasurementUnit === "km/L")) return truck ? -1 : 1;
-      return truck ? a.efficiency! - b.efficiency! : b.efficiency! - a.efficiency!;
+  const eligible = rows.filter(row => Number.isFinite(row.efficiency));
+  // Keep truck km/L separate from equipment L/hr on mixed fleets.
+  function rank(direction: 1 | -1) {
+    return takeUnique([...eligible].sort((a, b) => {
+      const truck = a.vehicle.assetCategory === "Truck";
+      if (truck !== (b.vehicle.assetCategory === "Truck")) return truck ? -1 : 1;
+      return direction * (a.efficiency! - b.efficiency!);
     }));
-  return { highFuelVehicles, lowEfficiencyVehicles };
+  }
+  const highEfficiencyVehicles = rank(-1);
+  const lowEfficiencyVehicles = rank(1);
+  return { highEfficiencyVehicles, lowEfficiencyVehicles };
 }

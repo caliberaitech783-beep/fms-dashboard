@@ -122,8 +122,8 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
 
       <div className="management-ranks grid grid-cols-1 gap-2 lg:grid-cols-3">
         {[
-          { title: "Top 10 High Fuel-consuming Vehicles", rows: overview.highFuelVehicles },
-          { title: "Top 10 Low-efficiency Vehicles", rows: overview.lowEfficiencyVehicles },
+          { title: "Top 10 FE Vehicles", rows: overview.highEfficiencyVehicles },
+          { title: "Bottom 10 Low-efficiency Vehicles", rows: overview.lowEfficiencyVehicles },
           { title: "Top 10 Idle Vehicles", rows: overview.idleVehicles, columns: idleColumns },
         ].map(({ title, rows, columns }) => (
           <Panel key={title} title={title}>
