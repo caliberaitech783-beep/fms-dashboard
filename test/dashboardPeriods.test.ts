@@ -52,6 +52,12 @@ test("report period fuel replaces cumulative counters, keeps unavailable values 
   const snapshot = {id:"snapshot",vehicleId:"v",fuelConsumedLitres:980161,engineHours:9000,rawMetrics:{}} as FleetTelemetryRecord;
   const preview = {period:{date:"2026-09-16",shift:"B",start:"2026-09-16T13:00:00+05:30",end:"2026-09-16T18:15:00+05:30"},rows:[{Vehicles:"V-605","Diesel engine on (l)":88.56,"Driving (km)":53.19,"Total time (hh:mm)":"3:39","Standstill (hh:mm)":"0:47","Standstill (%)":21.37,"Avg diesel (l/h)":24.28}]} as unknown as ReportPreview;
   const [row] = reportTelemetry(preview,[vehicle],[snapshot]);
+  const [early] = reportTelemetry(preview,[vehicle]);
+  assert.equal(early.distanceKm,53.19);
+  assert.equal(early.fuelConsumedLitres,row.fuelConsumedLitres);
+  assert.equal(early.odometerKm,null);
+  assert.deepEqual(reportTelemetry(preview,[vehicle],[]),[]);
+  assert.deepEqual(reportTelemetry(preview,[]),[]);
   assert.equal(row.fuelConsumedLitres,88.56); assert.equal(row.engineHours,3.65); assert.equal(row.idlePercentage,21.37); assert.equal(row.rawMetrics.averageDiesel,24.28);
   assert.ok(Math.abs(row.truckEfficiencyKmPerLitre! - 53.19/88.56)<0.00001);
   assert.equal(reportTelemetry({...preview,rows:[{Vehicles:"V-605"}]},[vehicle],[snapshot])[0].fuelConsumedLitres,null);

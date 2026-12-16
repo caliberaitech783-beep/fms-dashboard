@@ -28,7 +28,7 @@ export interface PortalData {
   whatsAppDeliveryLogs: WhatsAppDeliveryLog[];
 }
 
-function normalizeVehicleModel(vehicle: Vehicle): Vehicle {
+export function normalizeVehicleModel(vehicle: Vehicle): Vehicle {
   const company = getWorkbookMakeName(vehicle.assetType, vehicle.company);
   const modelNumber = getWorkbookModelName(vehicle.assetType, company, vehicle.modelNumber);
   return {

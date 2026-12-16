@@ -38,20 +38,31 @@ function hours(value: unknown): number | null {
 }
 
 /** Convert period totals, never the live vehicle's lifetime counters. */
-export function reportTelemetry(preview: ReportPreview, vehicles: Vehicle[], templates: FleetTelemetryRecord[]): FleetTelemetryRecord[] {
+export function reportTelemetry(preview: ReportPreview, vehicles: Vehicle[], templates?: FleetTelemetryRecord[]): FleetTelemetryRecord[] {
   if (preview.error || !preview.period) return [];
   const scania = preview.oem === "Scania";
   if (scania) preview = prepareScaniaStandstill(preview);
   return preview.rows.flatMap((row, index) => {
     const id = identifier(row[scania ? "Registration number" : "Vehicles"]);
     const vehicle = vehicles.find((v) => identifier(v.vehicleNumber) === id || identifier(v.trackerId) === id);
-    const template = templates.find((record) => record.vehicleId === vehicle?.id);
-    if (!vehicle || !template) return [];
+    if (!id || !vehicle) return [];
+    const template = templates?.find((record) => record.vehicleId === vehicle.id);
+    if (templates && !template) return [];
+    // Before live positions arrive, only the shift report and roster are known.
+    const base = template ?? {
+      id: vehicle.id, vehicleId: vehicle.id, vehicleNumber: vehicle.vehicleNumber, trackerId: vehicle.trackerId,
+      source: scania ? "SCANIA_RFMS_LIVE" as const : "VOLVO_RFMS_LIVE" as const,
+      company: vehicle.company, assetType: vehicle.assetType, assetCategory: vehicle.assetCategory,
+      modelNumber: vehicle.modelNumber, siteId: vehicle.siteId, siteName: vehicle.siteName ?? null,
+      status: vehicle.status, capacityM3: vehicle.capacityM3, location: null, odometerKm: null,
+      fuelLevelLitres: null, fuelLevelPercent: null, leadKm: null, fuelPerTrip: null, fuelPerM3: null,
+      runningPercentage: null, utilizationPercentage: null,
+    };
     const fuel = number(row[scania ? "Consumption liquid fuel (litres)" : "Diesel engine on (l)"]);
     const distance = number(row[scania ? "Distance driven (km)" : "Driving (km)"]);
     const engine = hours(row[scania ? "Engine running time (h:m)" : "Total time (hh:mm)"]);
     const idle = hours(row[scania ? "Idling (h:m)" : "Standstill (hh:mm)"]);
-    return [{ ...template, id: `period-${template.id}-${preview.period!.start}-${index}`, timestamp: preview.period!.end, date: preview.period!.date,
+    return [{ ...base, id: `period-${base.id}-${preview.period!.start}-${index}`, timestamp: preview.period!.end, date: preview.period!.date,
       shift: preview.period!.shift as FleetTelemetryRecord["shift"], fuelConsumedLitres: fuel, distanceKm: distance, engineHours: engine,
       runningHours: engine, idleHours: idle, stoppedHours: null, offlineHours: null, availableHours: null,
       fuelFilledLitres: null, trips: null, productionM3: null,
