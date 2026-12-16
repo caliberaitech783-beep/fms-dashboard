@@ -40,10 +40,14 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
     { header: "Vehicle", render: (row) => row.vehicle.vehicleNumber },
     { header: "Fuel", render: (row) => formatLitres(row.fuelConsumedLitres), align: "right" },
     { header: "Run", render: (row) => formatHours(row.runningHours), align: "right" },
-    { header: "Idle", render: (row) => formatHours(row.idleHours), align: "right" },
+    { header: "Distance (km)", render: (row) => row.hasDistance === false ? "—" : formatNumber(row.distanceKm, 1), align: "right" },
     { header: "Efficiency", render: (row) => formatEfficiency(row.efficiency, row.vehicle.assetCategory === "Truck" ? "km/L" : "L/hr"), align: "right" },
-    { header: "Category", render: (row) => row.vehicle.assetCategory },
-    { header: "OEM / Model", render: (row) => `${row.vehicle.company} ${row.vehicle.modelNumber}` },
+  ];
+  const idleColumns: DataTableColumn<VehiclePerformanceRow>[] = [
+    ...vehicleColumns.slice(0, 3),
+    { header: "Idle", render: (row) => formatHours(row.idleHours), align: "right" },
+    { header: "Idling %", render: (row) => row.idlePercentage == null ? "—" : `${formatNumber(row.idlePercentage, 1)}%`, align: "right" },
+    ...vehicleColumns.slice(3),
   ];
 
   const eicherLiveColumns: DataTableColumn<EicherLiveDashboardRow>[] = [
@@ -120,10 +124,10 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
         {[
           { title: "Top 10 High Fuel-consuming Vehicles", rows: overview.highFuelVehicles },
           { title: "Top 10 Low-efficiency Vehicles", rows: overview.lowEfficiencyVehicles },
-          { title: "Top 10 Idle Vehicles", rows: overview.idleVehicles },
-        ].map(({ title, rows }) => (
+          { title: "Top 10 Idle Vehicles", rows: overview.idleVehicles, columns: idleColumns },
+        ].map(({ title, rows, columns }) => (
           <Panel key={title} title={title}>
-            {rows.length ? <DataTable columns={vehicleColumns} rows={rows} getRowKey={row => row.vehicle.id} /> : placeholder}
+            {rows.length ? <DataTable columns={columns ?? vehicleColumns} rows={rows} getRowKey={row => row.vehicle.id} /> : placeholder}
           </Panel>
         ))}
       </div>

@@ -446,9 +446,21 @@ export const volvoRfmsAdapter: FleetDataAdapter = {
 };
 
 /** Avoid waiting for unrelated OEMs when the user selected one live fleet. */
-export async function fetchSelectedOemFleet(company: string): Promise<{ vehicles: Vehicle[]; records: FleetTelemetryRecord[] } | null> {
-  if (company === "LiuGong") return { vehicles: await fetchLiuGongVehicles(), records: [] };
+export async function fetchSelectedOemFleet(company: string): Promise<{ vehicles: Vehicle[]; records: FleetTelemetryRecord[]; unavailable?: boolean } | null> {
+  if (company === "Other") {
+    const context = await mockVehicleContext();
+    const records = (await mockAdapter.fetchTelemetry()).filter(row => context.nonVolvoIds.has(row.vehicleId));
+    return { vehicles: context.nonVolvoVehicles, records };
+  }
+  if (company === "Case") {
+    const snapshot = await fetchCaseEquipmentSnapshot();
+    return { vehicles: snapshot?.vehicles ?? [], records: [], unavailable: !snapshot };
+  }
+  if (company === "LiuGong") {
+    try { return { vehicles: await fetchLiuGongVehicles(true), records: [] }; }
+    catch { return { vehicles: [], records: [], unavailable: true }; }
+  }
   if (!["Volvo", "Scania", "Eicher"].includes(company)) return null;
   const snapshot = company === "Volvo" ? await fetchLiveSnapshot() : company === "Scania" ? await fetchScaniaLiveSnapshot() : await fetchEicherLiveSnapshot();
-  return { vehicles: snapshot?.vehicles ?? [], records: snapshot?.telemetry ?? [] };
+  return { vehicles: snapshot?.vehicles ?? [], records: snapshot?.telemetry ?? [], unavailable: !snapshot };
 }

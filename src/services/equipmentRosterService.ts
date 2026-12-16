@@ -16,7 +16,7 @@ export function masterCompany(row: EquipmentRecord, fallback?: Company): Company
   if (/^(LGI|CLG)/.test(row.serialNumber)) return 'LiuGong';
   return fallback;
 }
-function siteFor(location: string) {
+export function siteFor(location: string) {
   const name = key(location);
   const exact = DASHBOARD_SITES.find(site => key(site.name) === name);
   if (exact) return exact;

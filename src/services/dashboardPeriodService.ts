@@ -29,11 +29,16 @@ function waitForReport(signal?: AbortSignal) {
   });
 }
 
-export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles: Vehicle[], snapshots: FleetTelemetryRecord[], filteredRecords: FleetTelemetryRecord[], onProgress?: (records: FleetTelemetryRecord[]) => void, signal?: AbortSignal, now = new Date(), started?: ReturnType<typeof startDashboardPeriod>) {
+export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles: Vehicle[], snapshots: FleetTelemetryRecord[], filteredRecords: FleetTelemetryRecord[], onProgress?: (records: FleetTelemetryRecord[], notice?: string) => void, signal?: AbortSignal, now = new Date(), started?: ReturnType<typeof startDashboardPeriod>) {
   const records = filteredRecords.filter((record) => !isLiveOemSource(record.source));
   const live = vehicles.filter((vehicle) => isLiveOemSource(vehicle.source));
   const jobs: Array<() => Promise<void>> = [];
   const issues = new Set<string>();
+  const saved = new Map<DashboardFilters, FleetTelemetryRecord[]>();
+  const publish = () => {
+    if (signal?.aborted || !onProgress) return;
+    onProgress([...records, ...Array.from(saved.values()).flat()], saved.size ? "Showing saved Volvo data while refreshing." : undefined);
+  };
   const sites = [...new Set(live.map((vehicle) => vehicle.siteId).filter((site): site is string => Boolean(site)))];
   for (const siteId of sites) {
     for (const company of ["Volvo", "Scania"] as const) {
@@ -45,6 +50,15 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
       for (const period of periods) jobs.push(async () => {
         try {
           let preview = await (started ?? fetchPeriod(period, now));
+          // A 200 response can include the last saved shift while its refresh is queued.
+          // Never add it to completed totals alongside the replacement.
+          if (preview?.processing && preview.period && preview.rows.length && onProgress && !signal?.aborted) {
+            const rows = reportTelemetry(preview, siteVehicles, snapshots);
+            if (rows.length) {
+              saved.set(period, rows);
+              publish();
+            }
+          }
           // Keep the same cutoff for the queued job, even across a shift boundary.
           for (let attempt = 0; preview?.processing && signal && !signal.aborted && attempt < 24; attempt++) {
             await waitForReport(signal);
@@ -56,6 +70,7 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
             return;
           }
           const rows = reportTelemetry(preview, siteVehicles, snapshots);
+          if (rows.length) saved.delete(period);
           records.push(...rows);
           if (!preview.period || preview.error || !rows.length) issues.add(`${company}: some selected site/shift data is unavailable.`);
         } catch { issues.add(`${company}: some selected site/shift data is unavailable.`); }
@@ -63,7 +78,7 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
           completed++;
           if (completed < jobs.length && !signal?.aborted && Date.now() - lastProgress >= 150) {
             lastProgress = Date.now();
-            onProgress?.([...records]);
+            publish();
           }
         }
       });
@@ -77,6 +92,10 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
   }));
   const unsupported = [...new Set(live.filter((v) => !["Volvo", "Scania"].includes(v.company) || !v.siteId).map((v) => v.company))];
   if (unsupported.length) issues.add(`Shift consumption unavailable for ${unsupported.join(", ")}; cumulative readings are excluded.`);
-  if (live.length && !records.length) issues.add("No consumption data is available for the selected shift / period.");
+  if (saved.size) {
+    issues.add("Volvo refresh incomplete. Showing saved readings for the same shift.");
+    for (const rows of saved.values()) records.push(...rows);
+  }
+  if (live.length && !records.length && !unsupported.length && !issues.size) issues.add("No consumption data is available for the selected shift / period.");
   return { records, notice: [...issues].join(" "), live: live.length > 0 };
 }

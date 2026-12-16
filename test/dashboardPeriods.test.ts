@@ -5,8 +5,22 @@ import { filterVehicles, rosterCategory } from "../src/utils/filters.ts";
 import { applyFleetFilterChange } from "../src/utils/filterState.ts";
 import type { DashboardFilters, Vehicle, FleetTelemetryRecord } from "../src/types/fleet.ts";
 import type { ReportPreview } from "../src/types/reports.ts";
+import { dashboardRankings } from "../src/utils/dashboardRankings.ts";
+import type { VehiclePerformanceRow } from "../src/types/dashboard.ts";
 const filters = { dateFrom: "2026-09-16", dateTo: "2026-09-16", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule", shift: "All", siteId: "site-wcl-sasti-ocm", region: "WCL", company: "All", assetCategory: "All", assetType: "All", contractType: "All", modelNumber: "All", status: "All", vehicleNumber: "", lead: "All" } as DashboardFilters;
 const now = new Date("2026-09-18T12:00:00+05:30");
+test("high fuel takes precedence and low efficiency backfills with unique trucks", () => {
+  const rows = Array.from({ length: 19 }, (_, index) => ({
+    vehicle: { id: String(index), vehicleNumber: "V" + index, fuelMeasurementUnit: "km/L" },
+    fuelConsumedLitres: 100 - index, efficiency: index % 2 ? 1 : 2,
+  } as VehiclePerformanceRow));
+  const duplicate = { ...rows[0], vehicle: { ...rows[0].vehicle, id: "second", vehicleNumber: "v-0" } };
+  const result = dashboardRankings([...rows, duplicate]);
+  assert.deepEqual(result.highFuelVehicles, rows.slice(0, 10));
+  assert.equal(result.lowEfficiencyVehicles.length, 9);
+  assert.deepEqual(result.lowEfficiencyVehicles.map(row => row.vehicle.id), ["11","13","15","17","10","12","14","16","18"]);
+  assert.equal(dashboardRankings(rows.slice(0, 8)).lowEfficiencyVehicles.length, 0);
+});
 test("Sasti Volvo rFMS trucks stay in the truck chart even with a generic master category", () => {
   const truck = { vehicleNumber: "V1", siteId: filters.siteId, company: "Volvo", modelNumber: "VOLVO FMX500E", source: "VOLVO_RFMS_LIVE", assetCategory: "Truck" } as Vehicle;
   const roster = [{ ...truck, assetCategory: rosterCategory(truck, "HEMM") }];

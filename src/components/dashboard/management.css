@@ -58,7 +58,11 @@
   .management-kpis .kpi-card .shrink-0 { width: 30px; height: 30px; }
   .management-charts, .management-ranks { grid-template-rows: minmax(0, 1fr); }
   .management-charts { flex: 1 1 0; min-height: 158px; }
-  .management-ranks { flex: 1.15 1 0; min-height: 124px; }
+  .management-ranks {
+    flex: 1.15 1 0;
+    min-height: 124px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  }
   .management-locations { flex: 1; }
   .management-board section > :last-child { flex: 1; min-height: 0; height: auto; }
   .management-board section > :first-child > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
