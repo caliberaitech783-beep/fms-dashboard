@@ -99,8 +99,8 @@ export function DriverStandstillReportPreview({
   return (
     <div className="driver-standstill-report space-y-4">
       {period && (
-        <div className="border-b-2 border-[#213d68] pb-4">
-          <h3 className="report-title text-xl font-semibold text-[#213d68]">
+        <div className="border-b-2 border-ore-700 pb-4">
+          <h3 className="report-title text-xl font-semibold text-ore-700">
             Driverwise Standstill Tracking |{" "}
             {period.site ?? "All Sites"} | {period.customTimeRange ? "Custom period" : period.shift === "All Shifts" ? "All Shifts" : `Shift ${period.shift}`}
           </h3>
@@ -138,7 +138,7 @@ export function DriverStandstillReportPreview({
         <div>
           <div className="max-h-[560px] overflow-auto border border-coal-200">
             <table className="min-w-[1240px] border-collapse text-xs">
-            <thead className="sticky top-0 z-20 bg-[#213d68] text-white">
+            <thead className="sticky top-0 z-20 bg-ore-700 text-white">
               <tr>
                 {displayColumns.map((column) => (
                   <th
@@ -155,7 +155,7 @@ export function DriverStandstillReportPreview({
               </tr>
             </thead>
             <tbody>
-                <tr className="report-summary bg-white font-semibold text-[#213d68]">
+                <tr className="report-summary bg-ore-50 font-semibold text-ore-700">
                   {displayColumns.map((column) => (
                     <td key={column} className="border border-coal-200 px-2 py-2 text-center first:text-left nth-[2]:text-left">
                       {formatCell(summary[column])}

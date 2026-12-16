@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Settings, ShieldCheck } from "lucide-react";
 import type { NavItem, NavItemId } from "../../constants/routes";
 import { reportCategories } from "../../config/reportCategories";
 import { cx } from "../ui/cx";
@@ -59,7 +59,7 @@ export function DesktopNav({ active, items, onChange, onReportChange, userContro
   return (
     <div ref={wrapperRef} className="relative z-40 hidden lg:block">
       <header
-        className="relative border-b border-coal-200 bg-white"
+        className="portal-header brand-band relative"
         onMouseLeave={() => setOpenMenu(null)}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenMenu(null);
@@ -71,12 +71,12 @@ export function DesktopNav({ active, items, onChange, onReportChange, userContro
           }
         }}
       >
-        <div className="flex min-h-20 items-center gap-3 px-4 xl:gap-6 xl:px-6">
-          <div className="flex shrink-0 items-center gap-3 text-coal-950">
+        <div className="flex min-h-20 items-center py-3 gap-3 px-4 xl:gap-6 xl:px-6">
+          <div className="flex shrink-0 items-center gap-3 text-white">
             <img src="/caliber-logo.png" alt="Caliber" className="h-auto w-24 object-contain xl:w-28" />
-            <div><p className="text-base font-bold tracking-tight">CMLL FMS</p><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-coal-500">Fuel Monitoring System</p></div>
+            <div><p className="text-base font-bold tracking-tight">CMLL FMS</p><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-white/90">Fuel Monitoring System</p></div>
           </div>
-          <nav aria-label="Portal sections" className="flex flex-1 items-center gap-0 xl:gap-1">
+          <nav aria-label="Portal sections" className="portal-nav flex flex-1 flex-wrap items-center gap-1">
             {primaryItems.map((item) => item.id === "reports" ? (
               <button
                 key={item.id}
@@ -95,9 +95,9 @@ export function DesktopNav({ active, items, onChange, onReportChange, userContro
                   }
                 }}
                 className={cx("flex items-center gap-1.5 rounded-lg px-3 py-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ore-600", active === "reports" || openMenu === "reports" ? "bg-ore-50 text-ore-700" : "text-coal-600 hover:bg-coal-50 hover:text-coal-950")}
-              >Reports<ChevronDown className={cx("h-3.5 w-3.5 transition-transform", openMenu === "reports" && "rotate-180")} /></button>
+              ><item.icon aria-hidden="true" className="nav-icon" />Reports<ChevronDown className={cx("h-3.5 w-3.5 transition-transform", openMenu === "reports" && "rotate-180")} /></button>
             ) : (
-              <button key={item.id} type="button" aria-current={active === item.id ? "page" : undefined} onMouseEnter={() => setOpenMenu(null)} onClick={() => select(item.id)} className={cx("rounded-lg px-3 py-3 text-sm font-semibold transition-colors", active === item.id ? "bg-ore-50 text-ore-700" : "text-coal-600 hover:bg-coal-50 hover:text-coal-950")}>{item.label}</button>
+              <button key={item.id} type="button" aria-current={active === item.id ? "page" : undefined} onMouseEnter={() => setOpenMenu(null)} onClick={() => select(item.id)} className={cx("rounded-lg px-3 py-3 text-sm font-semibold transition-colors", active === item.id ? "bg-ore-50 text-ore-700" : "text-coal-600 hover:bg-coal-50 hover:text-coal-950")}><item.icon aria-hidden="true" className="nav-icon" />{item.label}</button>
             ))}
             {groups.map((group) => (
               <button
@@ -116,10 +116,10 @@ export function DesktopNav({ active, items, onChange, onReportChange, userContro
                   }
                 }}
                 className={cx("flex items-center gap-1.5 rounded-lg px-3 py-3 text-sm font-semibold transition-colors", (selectedItem?.group === group && active !== "equipment-master") || openMenu === group ? "bg-ore-50 text-ore-700" : "text-coal-600 hover:bg-coal-50 hover:text-coal-950")}
-              >{group === "control" ? "Control" : "Admin"}<ChevronDown className={cx("h-3.5 w-3.5 transition-transform", openMenu === group && "rotate-180")} /></button>
+              >{group === "control" ? <Settings className="nav-icon" /> : <ShieldCheck className="nav-icon" />}{group === "control" ? "Control" : "Admin"}<ChevronDown className={cx("h-3.5 w-3.5 transition-transform", openMenu === group && "rotate-180")} /></button>
             ))}
             {items.filter(item => item.id === "equipment-master").map(item => (
-              <button key={item.id} type="button" aria-current={active === item.id ? "page" : undefined} onMouseEnter={() => setOpenMenu(null)} onClick={() => select(item.id)} className={cx("rounded-lg px-3 py-3 text-sm font-semibold transition-colors", active === item.id ? "bg-ore-50 text-ore-700" : "text-coal-600 hover:bg-coal-50 hover:text-coal-950")}>{item.label}</button>
+              <button key={item.id} type="button" aria-current={active === item.id ? "page" : undefined} onMouseEnter={() => setOpenMenu(null)} onClick={() => select(item.id)} className={cx("rounded-lg px-3 py-3 text-sm font-semibold transition-colors", active === item.id ? "bg-ore-50 text-ore-700" : "text-coal-600 hover:bg-coal-50 hover:text-coal-950")}><item.icon aria-hidden="true" className="nav-icon" />{item.label}</button>
             ))}
           </nav>
           {userControls}

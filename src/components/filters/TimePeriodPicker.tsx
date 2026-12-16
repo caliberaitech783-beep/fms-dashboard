@@ -243,11 +243,11 @@ export function TimePeriodPicker({ dateFrom, dateTo, timeFrom, timeTo, onApply }
         <div
           role="dialog"
           aria-label="Choose time period"
-          className="time-period-dialog relative z-10 mt-2 w-full rounded-lg border border-coal-200 bg-white shadow-command"
+          className="time-period-dialog relative z-30 text-coal-950 lg:absolute lg:min-w-80 mt-2 w-full rounded-lg border border-coal-200 bg-white shadow-command"
         >
           <div className="p-3">
             <div className="flex flex-wrap gap-1.5">
-              {PRESETS.map((preset) => <button key={preset.key} type="button" aria-pressed={activePreset === preset.key} onClick={() => applyPreset(preset.key)} className={"rounded-full border px-2.5 py-1 text-xs " + (activePreset === preset.key ? "bg-coal-950 text-white" : "border-coal-200 bg-white text-coal-700 hover:bg-coal-50")}>{preset.label}</button>)}
+              {PRESETS.map((preset) => <button key={preset.key} type="button" aria-pressed={activePreset === preset.key} onClick={() => applyPreset(preset.key)} className={"rounded-full border px-2.5 py-1 text-xs " + (activePreset === preset.key ? "bg-ore-700 text-white" : "border-coal-200 bg-white text-coal-700 hover:bg-coal-50")}>{preset.label}</button>)}
             </div>
 
             <div className="mt-2">
@@ -293,7 +293,7 @@ export function TimePeriodPicker({ dateFrom, dateTo, timeFrom, timeTo, onApply }
                       onClick={() => selectDate(date)}
                       className={`mx-auto grid h-7 w-7 place-items-center rounded-full text-sm transition focus:outline-none focus:ring-2 focus:ring-ore-200 ${
                         isSelected
-                          ? "bg-coal-950 font-semibold text-white"
+                          ? "bg-ore-700 font-semibold text-white"
                           : isInRange
                             ? "bg-coal-100 font-medium text-coal-900"
                             : isFuture
@@ -342,7 +342,7 @@ export function TimePeriodPicker({ dateFrom, dateTo, timeFrom, timeTo, onApply }
               <button
                 type="button"
                 onClick={apply}
-                className="h-8 rounded-md bg-coal-950 px-5 text-sm font-semibold text-white hover:bg-coal-800 focus:outline-none focus:ring-2 focus:ring-coal-300"
+                className="h-8 rounded-md bg-ore-700 px-5 text-sm font-semibold text-white hover:bg-ore-800 focus:outline-none focus:ring-2 focus:ring-coal-300"
               >
                 Apply
               </button>
