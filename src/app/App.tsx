@@ -31,6 +31,8 @@ import { invalidateLiveOemCaches, refreshLiveOemData } from "../services/adapter
 const AdminNotificationsDashboard = lazy(() => import("../components/dashboard/AdminNotificationsDashboard").then((module) => ({ default: module.AdminNotificationsDashboard })));
 const FleetDashboard = lazy(() => import("../components/dashboard/FleetDashboard").then((module) => ({ default: module.FleetDashboard })));
 const IntegrationsDashboard = lazy(() => import("../components/dashboard/IntegrationsDashboard").then((module) => ({ default: module.IntegrationsDashboard })));
+import { isVolvoCeView } from "../services/volvoCeService";
+const VolvoCeDashboard = lazy(() => import("../components/dashboard/VolvoCeDashboard"));
 const ManagementDashboard = lazy(() => import("../components/dashboard/ManagementDashboard").then((module) => ({ default: module.ManagementDashboard })));
 const MasterDataDashboard = lazy(() => import("../components/dashboard/MasterDataDashboard").then((module) => ({ default: module.MasterDataDashboard })));
 const EquipmentMasterDashboard = lazy(() => import("../components/dashboard/EquipmentMasterDashboard").then((module) => ({ default: module.EquipmentMasterDashboard })));
@@ -192,7 +194,9 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
           <GlobalFilters
             title={allowedItems.find((item) => item.id === activeSection)?.label ?? "Fleet"}
             filters={filters}
-            options={options}
+            options={activeSection === "management" && isVolvoCeView(filters) && data.ceFleet
+              ? { ...options, models: [...new Set(data.ceFleet.rows.map(row => row.model))].sort() }
+              : options}
             setFilter={setFilter}
             setFilters={setFilters}
             resetFilters={resetFilters}
@@ -255,6 +259,9 @@ function renderSection(
 ) {
   switch (activeSection) {
     case "management":
+      if (isVolvoCeView(filters)) return data.ceFleet
+        ? <VolvoCeDashboard key={JSON.stringify(filters)} fleet={data.ceFleet} filters={filters} />
+        : <LoadingState />;
       return <ManagementDashboard overview={data.overview} loading={data.loading} />;
     case "fleet":
       return <FleetDashboard rows={data.fleetRows} alerts={data.alerts} loading={data.loading} onReload={onFleetReload} onRefresh={onFleetRefresh} />;

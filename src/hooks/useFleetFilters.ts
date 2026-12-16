@@ -123,11 +123,12 @@ export function useFleetFilters(management: boolean) {
       contracts: uniqueSorted(sites.map((site) => site.contractType)),
       categories: ["Truck", "HEMM"],
       assetTypes: uniqueSorted(categoryVehicles.map((vehicle) => vehicle.assetType)),
-      companies: uniqueSorted(availableCompanies),
+      companies: uniqueSorted(management && filters.assetCategory === "HEMM" ? [...availableCompanies, "Volvo"] : availableCompanies),
       models: configuredModels ?? uniqueSorted(companyVehicles.map((vehicle) => vehicle.modelNumber)),
       statuses: uniqueSorted(companyVehicles.map((vehicle) => vehicle.status)),
     };
   }, [
+    management,
     filters.assetCategory,
     filters.assetType,
     filters.company,
