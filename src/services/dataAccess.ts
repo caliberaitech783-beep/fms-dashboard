@@ -18,6 +18,7 @@ import { getWorkbookMakeName, getWorkbookModelName } from "../constants/modelMak
 import { filterTelemetryRecords, filterVehicles, isLiveOemSource } from "../utils/filters";
 
 export interface PortalData {
+  unavailable?: string[];
   sites: Site[];
   vehicles: Vehicle[];
   records: FleetTelemetryRecord[];
@@ -38,28 +39,36 @@ function normalizeVehicleModel(vehicle: Vehicle): Vehicle {
   };
 }
 
+export const fleetSources = ["Volvo", "Scania", "Eicher", "Case", "LiuGong", "Other"] as const;
 const portalRequests = new Map<string, Promise<PortalData>>();
 let masterRequest: { token: string; promise: ReturnType<typeof equipmentMasterService.fleet> } | undefined;
 export function invalidatePortalData() { portalRequests.clear(); masterRequest = undefined; }
 
-function loadMaster() {
+export function loadMaster() {
   const token = getAuthSession()?.token ?? "";
   if (masterRequest?.token === token) return masterRequest.promise;
   const promise = equipmentMasterService.fleet();
   masterRequest = { token, promise };
   const clear = () => { if (masterRequest?.promise === promise) masterRequest = undefined; };
-  void promise.then(clear, clear);
+  void promise.then(() => setTimeout(clear, 30_000), clear);
   return promise;
 }
 export function getPortalData(company = "All"): Promise<PortalData> {
   const key = `${getAuthSession()?.token ?? ""}|${company}`;
   const pending = portalRequests.get(key);
   if (pending) return pending;
-  const promise = loadPortalData(company);
+  const promise = company === "All"
+    ? Promise.all(fleetSources.map(source => getPortalData(source))).then(parts => ({
+        ...parts[0],
+        vehicles: parts.flatMap(part => part.vehicles),
+        records: parts.flatMap(part => part.records),
+        unavailable: parts.flatMap(part => part.unavailable ?? []),
+      }))
+    : loadPortalData(company);
   portalRequests.set(key, promise);
   const evict = () => { if (portalRequests.get(key) === promise) portalRequests.delete(key); };
   // Reuse the fleet across quick local filter changes. Refresh clears it immediately.
-  void promise.then(() => setTimeout(evict, 30_000), evict);
+  void promise.then(data => data.unavailable?.length ? evict() : setTimeout(evict, 30_000), evict);
   return promise;
 }
 async function loadPortalData(company: string): Promise<PortalData> {
@@ -67,12 +76,14 @@ async function loadPortalData(company: string): Promise<PortalData> {
     fetchSelectedOemFleet(company).then(async selected => {
       if (selected) return selected;
       const [vehicles, records] = await Promise.all([apiClient.fleet.fetchVehicles(), apiClient.fleet.fetchTelemetry()]);
-      return { vehicles, records };
+      return { vehicles, records, unavailable: false };
     }),
     loadMaster(),
   ]);
   const { vehicles, records } = fleet;
-  const normalizedVehicles = equipmentFleet(vehicles, master, company).map(normalizeVehicleModel);
+  const normalizedVehicles = equipmentFleet(vehicles, master, company === "Other" ? "All" : company)
+    .filter(vehicle => company !== "Other" || !fleetSources.some(name => name === vehicle.company))
+    .map(normalizeVehicleModel);
   const normalizedVehicleById = new Map(normalizedVehicles.map((vehicle) => [vehicle.id, vehicle]));
   const normalizedRecords = records.filter(record => normalizedVehicleById.has(record.vehicleId)).map((record) => {
     const vehicle = normalizedVehicleById.get(record.vehicleId);
@@ -89,6 +100,7 @@ async function loadPortalData(company: string): Promise<PortalData> {
   });
 
   return {
+    unavailable: fleet.unavailable ? [company] : [],
     sites: DASHBOARD_SITES,
     vehicles: normalizedVehicles,
     records: normalizedRecords,

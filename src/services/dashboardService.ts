@@ -1,6 +1,8 @@
 import { dashboardPeriodRecords, startDashboardPeriod } from "./dashboardPeriodService";
-import { filterVehicles } from "../utils/filters";
+import { filterVehicles, filterTelemetryRecords } from "../utils/filters";
+import { DASHBOARD_SITES } from "../constants/sites";
 import { withModelEfficiency } from "../utils/modelEfficiency";
+import { dashboardRankings } from "../utils/dashboardRankings";
 import type { DashboardOverview, KpiMetric, NamedMetric } from "../types/dashboard";
 import type { DashboardFilters, FleetTelemetryRecord, Site, Vehicle } from "../types/fleet";
 import {
@@ -12,7 +14,6 @@ import {
   aggregateDashboardKpis,
   aggregateRunningIdleTrend,
   aggregateTrendByDate,
-  calculateVarianceFromNorm,
   generateAlerts,
   getVehiclePerformanceRows,
 } from "../utils/calculations";
@@ -22,31 +23,94 @@ import {
   formatNumber,
 } from "../utils/formatters";
 import { ALERT_THRESHOLDS } from "../constants/thresholds";
-import { getFilteredPortalData } from "./dataAccess";
+import { fleetSources, getPortalData, loadMaster } from "./dataAccess";
+import { masterCompany, siteFor } from "./equipmentRosterService";
 
 export const dashboardService = {
   async getOverview(filters: DashboardFilters, onProgress?: (overview: DashboardOverview) => void, signal?: AbortSignal): Promise<DashboardOverview> {
     const now = new Date();
-    const started = startDashboardPeriod(filters, now);
-    const data = await getFilteredPortalData(filters);
-    const { sites, vehicles, integrations } = data;
-    const filteredVehicles = filterVehicles(vehicles, filters);
-    signal?.throwIfAborted();
-    const build = (filteredRecords: FleetTelemetryRecord[], notice: string): DashboardOverview => {
-    const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles);
+    const sources = filters.company === "All" ? fleetSources : [filters.company];
+    // Start only reports for OEMs actually assigned to this site. Do not wait
+    // for driver details, positions or the other live feeds to request them.
+    const reports = new Map<string, ReturnType<typeof startDashboardPeriod>>();
+    const prepare = async () => {
+      if (filters.company !== "All") {
+        reports.set(filters.company, startDashboardPeriod(filters, now));
+      } else if (filters.siteId !== "All" && filters.assetCategory !== "HEMM") {
+        const master = await loadMaster();
+        signal?.throwIfAborted();
+        for (const company of ["Volvo", "Scania"] as const) {
+          if (master.some(row => masterCompany(row) === company && siteFor(row.location)?.id === filters.siteId)) {
+            reports.set(company, startDashboardPeriod({ ...filters, company }, now));
+          }
+        }
+      }
+    };
+    const parts = sources.map(name => ({
+      name, vehicles: [] as Vehicle[], records: [] as FleetTelemetryRecord[], notice: "", done: false,
+    }));
+    const render = () => {
+      const waiting = parts.filter(part => !part.done).map(part => part.name);
+      const messages = new Set(parts.map(part => part.notice).filter(Boolean));
+      if (waiting.length) messages.add(`Partial totals · Updating ${waiting.join(", ")}…`);
+      return buildOverview(filters, parts.flatMap(part => part.vehicles), parts.flatMap(part => part.records), [...messages].join(" "));
+    };
+    // Coalesce responses from the same tick without blocking on the slowest OEM.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const publish = () => {
+      if (timer || !onProgress || signal?.aborted) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (!signal?.aborted && parts.some(part => part.vehicles.length)) onProgress(render());
+      }, 40);
+    };
+    const prepared = prepare();
+    try {
+      await Promise.all(parts.map(async part => {
+        const [data] = await Promise.all([getPortalData(part.name), prepared]);
+        signal?.throwIfAborted();
+        part.vehicles = filterVehicles(data.vehicles, filters);
+        if (data.unavailable?.length) part.notice = `${part.name} unavailable. Totals are partial.`;
+        if (part.vehicles.length) {
+          publish();
+          const selected = filterTelemetryRecords(data.records, data.vehicles, filters);
+          const result = await dashboardPeriodRecords(filters, part.vehicles, data.records, selected, (records, notice) => {
+            part.records = records;
+            part.notice = notice ?? "";
+            publish();
+          }, signal, now, reports.get(part.name));
+          part.records = result.records;
+          part.notice = result.notice;
+        }
+        part.done = true;
+        publish();
+      }));
+      signal?.throwIfAborted();
+      return render();
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+};
+
+function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], filteredRecords: FleetTelemetryRecord[], notice: string): DashboardOverview {
     const byVehicle = new Map<string, FleetTelemetryRecord[]>();
     for (const record of filteredRecords) {
       const group = byVehicle.get(record.vehicleId);
       if (group) group.push(record);
       else byVehicle.set(record.vehicleId, [record]);
     }
+    const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles).map(row => ({
+      ...row,
+      hasDistance: byVehicle.get(row.vehicle.id)?.some(record => Number.isFinite(record.distanceKm)),
+    }));
     const kpiValues = aggregateDashboardKpis(filteredRecords, filteredVehicles, filters);
     const truckRecords = filteredRecords.filter((record) => record.assetCategory === "Truck");
     const fuel = truckRecords.reduce((sum, record) => sum + (record.fuelConsumedLitres ?? 0), 0);
     const distance = truckRecords.reduce((sum, record) => sum + (record.distanceKm ?? 0), 0);
     kpiValues.averageTruckEfficiency = fuel > 0 ? distance / fuel : null;
     const alerts = generateAlerts(filteredRecords, filteredVehicles, ALERT_THRESHOLDS);
-    const siteNameMap = new Map(sites.map((site) => [site.id, site.name]));
+    const siteNameMap = new Map(DASHBOARD_SITES.map((site) => [site.id, site.name]));
     const statusDistribution = ["running", "idle", "stopped", "offline", "maintenance", "unknown"].map((status) => ({
       status,
       value: filteredVehicles.filter((vehicle) => vehicle.status === status).length,
@@ -76,7 +140,7 @@ export const dashboardService = {
         shift: metric.name.replace("Shift ", ""),
       })),
       sitePerformance: withSiteNames(aggregateBySite(filteredRecords.filter((row) => row.assetCategory === "Truck")), siteNameMap).map((metric) => withModelEfficiency(metric, "Truck")),
-      companyPerformance: aggregateByCompany(filteredRecords, vehicles),
+      companyPerformance: aggregateByCompany(filteredRecords, filteredVehicles),
       modelPerformance: ["Truck", "HEMM"].flatMap((category) => {
         const categoryVehicles = filteredVehicles
           .filter((vehicle) => vehicle.assetCategory === category)
@@ -88,35 +152,19 @@ export const dashboardService = {
           .map((metric) => withModelEfficiency(metric, category)).sort((a, b) => b.fuelConsumedLitres - a.fuelConsumedLitres).slice(0, 12);
       }),
       statusDistribution,
-      categoryFuel: aggregateByCategory(filteredRecords, vehicles),
+      categoryFuel: aggregateByCategory(filteredRecords, filteredVehicles),
       runningIdleTrend: aggregateRunningIdleTrend(filteredRecords),
-      highFuelVehicles: [...performanceRows]
-        .sort((a, b) => b.fuelConsumedLitres - a.fuelConsumedLitres)
-        .slice(0, 10),
-      lowEfficiencyVehicles: [...performanceRows]
-        .sort((a, b) => {
-          const aVariance = calculateVarianceFromNorm(a.efficiency, a.vehicle.standardFuelNorm, a.vehicle.fuelMeasurementUnit) ?? 0;
-          const bVariance = calculateVarianceFromNorm(b.efficiency, b.vehicle.standardFuelNorm, b.vehicle.fuelMeasurementUnit) ?? 0;
-          return a.vehicle.fuelMeasurementUnit === "km/L" ? aVariance - bVariance : bVariance - aVariance;
-        })
-        .slice(0, 10),
+      ...dashboardRankings(performanceRows),
       idleVehicles: [...performanceRows]
         .sort((a, b) => b.idleHours - a.idleHours)
         .slice(0, 10),
       criticalAlerts: alerts.filter((alert) => alert.severity === "critical").slice(0, 10),
-      integrationHealth: integrations,
+      integrationHealth: [],
       eicherLiveLocations: filters.company === "Eicher"
         ? buildEicherLiveLocations(filteredRecords, filteredVehicles)
         : undefined,
     };
-    };
-    onProgress?.(build([], "Loading shift data…"));
-    const periodData = await dashboardPeriodRecords(filters, filteredVehicles, data.records, data.filteredRecords, (records) => {
-      onProgress?.(build(records, "Loading remaining site/shift data. Totals are partial until the update completes."));
-    }, signal, now, started);
-    return build(periodData.records, periodData.notice);
-  },
-};
+}
 
 function buildEicherLiveLocations(records: FleetTelemetryRecord[], vehicles: Vehicle[]) {
   const eicherVehicles = vehicles.filter((vehicle) => vehicle.source === "EICHER_VECV_LIVE");

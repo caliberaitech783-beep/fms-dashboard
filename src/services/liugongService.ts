@@ -18,8 +18,11 @@ async function request(query = ""): Promise<Payload> {
   if (!response.ok) throw new Error("LiuGong records could not be loaded.");
   return response.json() as Promise<Payload>;
 }
-export async function fetchLiuGongVehicles(): Promise<Vehicle[]> {
-  try { return (await request()).vehicles; } catch { return []; }
+export async function fetchLiuGongVehicles(throwOnFailure = false): Promise<Vehicle[]> {
+  try { return (await request()).vehicles; } catch (error) {
+    if (throwOnFailure) throw error;
+    return [];
+  }
 }
 export async function fetchLiuGongIntegration(): Promise<IntegrationSource> {
   const fallback: IntegrationSource = { id: "liugong-nbi", company: "LiuGong", sourceType: "API", status: "failed", lastSyncAt: null, nextSyncAt: null, recordsSyncedToday: 0 };
