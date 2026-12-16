@@ -37,6 +37,21 @@ function hours(value: unknown): number | null {
   return match ? Number(match[1]) + Number(match[2]) / 60 : null;
 }
 
+/** Weight each usable period by its engine hours, including zero-idling periods. */
+export function cumulativeIdling(records: FleetTelemetryRecord[]): number | null {
+  let weightedTotal = 0;
+  let hours = 0;
+  for (const record of records) {
+    const percent = record.company === "Scania" ? record.rawMetrics.adjustedIdling : record.idlePercentage;
+    const duration = record.engineHours;
+    if (typeof percent !== "number" || !Number.isFinite(percent)) continue;
+    if (duration == null || !Number.isFinite(duration) || duration <= 0) continue;
+    weightedTotal += percent * duration;
+    hours += duration;
+  }
+  return hours > 0 ? weightedTotal / hours : null;
+}
+
 /** Convert period totals, never the live vehicle's lifetime counters. */
 export function reportTelemetry(preview: ReportPreview, vehicles: Vehicle[], templates?: FleetTelemetryRecord[]): FleetTelemetryRecord[] {
   if (preview.error || !preview.period) return [];
