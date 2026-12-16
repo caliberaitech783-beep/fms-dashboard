@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DashboardOverview } from "../types/dashboard";
 import type { Alert, DashboardFilters, IntegrationSource, Report, WhatsAppDeliveryLog, WhatsAppReportSchedule } from "../types/fleet";
 import type { FleetVehicleRow } from "../services/fleetService";
@@ -34,11 +34,14 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
     error: null,
   });
 
+  const previousFilters = useRef(filters);
   useEffect(() => {
     let mounted = true;
     const controller = new AbortController();
 
-    setState((current) => ({ ...current, loading: true, error: null }));
+    const changed = previousFilters.current !== filters;
+    previousFilters.current = filters;
+    setState((current) => ({ ...current, overview: changed ? null : current.overview, loading: true, error: null }));
 
     const update = (patch: Partial<DashboardDataState>) => {
       if (mounted) setState((current) => ({ ...current, ...patch }));
@@ -46,7 +49,12 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
     const load = async () => {
       switch (section) {
         case "management":
-          update({ overview: await dashboardService.getOverview(filters, (overview) => update({ overview }), controller.signal) });
+          update({ overview: await dashboardService.getOverview(filters, (overview) => {
+            if (mounted) setState(current => {
+              const keepCompleted = !changed && current.overview && !current.overview.periodNotice;
+              return keepCompleted ? current : { ...current, overview };
+            });
+          }, controller.signal) });
           break;
         case "fleet": {
           const [fleetRows, alerts] = await Promise.all([fleetService.getVehicles(filters), alertService.getAlerts(filters)]);
@@ -76,7 +84,7 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
           loading: false,
           error: error.message,
         }));
-      }); }, 180);
+      }); }, changed ? 120 : 0);
 
     return () => {
       window.clearTimeout(timer);

@@ -112,7 +112,7 @@ export async function fetchVolvoDriverStandstillReport(
         return errorPreview("Volvo RFMS returned an invalid shift report.");
       }
       // A queued report is not a failed report and must not be cached as completed.
-      if (response.status === 202 || payload.processing) return payload;
+      if (response.status === 202 || payload.processing) return { ...payload, processing: true };
       if (payload.period && filters.timePeriodMode === "schedule") {
         payload.period.customTimeRange = false;
       }

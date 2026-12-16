@@ -1,0 +1,82 @@
+.management-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.management-board section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.management-board section > :first-child { padding: 6px 10px; }
+.management-board section > :last-child { padding: 6px; }
+.management-charts section > :last-child { height: 230px; }
+.management-board .chart-message {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 64px;
+  color: #586687;
+  font-size: 13px;
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  .management-page {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .management-page .portal-header > div:first-child { min-height: 0; padding-block: 4px; gap: 12px; }
+  .management-page .portal-nav > button { padding: 5px 7px; font-size: 13px; }
+  .management-page .portal-header img[alt="Caliber"] { width: 90px; }
+  .management-page main, .management-page .portal-content,
+  .management-page .portal-section, .management-board {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .management-page .portal-content { padding: 8px 12px; gap: 8px; }
+  .management-page .mobile-nav-wrap { display: none; }
+  .management-page .filter-panel { padding: 8px 12px; }
+  .management-page .filter-panel > :first-child button { height: 28px; font-size: 13px; padding-inline: 10px; }
+  .management-page .filter-panel button[aria-expanded] { padding: 0; gap: 8px; }
+  .management-page .filter-panel button[aria-expanded] > svg { width: 26px; height: 26px; padding: 4px; }
+  .management-page .filter-title { font-size: 17px; line-height: 22px; }
+  .management-page .filter-title::after,
+  .management-page .filter-panel button > span > .tracking-widest { display: none; }
+  .management-page .fleet-fields { grid-template-columns: 1.4fr repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 5px; }
+  .management-page .fleet-fields > * > span { font-size: 10px; line-height: 14px; margin-bottom: 2px; }
+  .management-page .fleet-fields > * > :is(select, button) { height: 36px; font-size: 13px; padding-inline: 6px; gap: 2px; }
+  .management-page .fleet-fields > div > button span { line-height: 15px; }
+  .management-kpis .kpi-card { padding: 7px 10px; }
+  .management-kpis .kpi-card > div { gap: 4px; }
+  .management-kpis .kpi-card p { margin: 0; font-size: 11px; line-height: 15px; }
+  .management-kpis .kpi-card p:nth-child(2) { font-size: 21px; line-height: 26px; }
+  .management-kpis .kpi-card .shrink-0 { width: 30px; height: 30px; }
+  .management-charts, .management-ranks { grid-template-rows: minmax(0, 1fr); }
+  .management-charts { flex: 1 1 0; min-height: 158px; }
+  .management-ranks { flex: 1.15 1 0; min-height: 124px; }
+  .management-locations { flex: 1; }
+  .management-board section > :last-child { flex: 1; min-height: 0; height: auto; }
+  .management-board section > :first-child > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+  .management-board section h2 { font-size: 13px; }
+  .management-board section p { margin: 0; font-size: 11px; }
+  .management-board :is(.management-ranks section, .management-locations) > :last-child > div { height: 100%; }
+  .management-board .overflow-auto { max-height: 100%; scrollbar-width: thin; }
+  .management-ranks :is(th, td) { white-space: nowrap; padding: 3px 4px; font-size: 12px; line-height: 16px; }
+  .management-ranks td:first-child { font-weight: 600; }
+  .management-ranks tbody tr:nth-child(even) { background: #f8f9fd; }
+}
+
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 850px) {
+  .management-ranks :is(th, td) { padding-block: 1px; line-height: 15px; }
+  .management-ranks { flex-grow: 1.3; }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .management-page .portal-nav .nav-icon,
+  .management-page .portal-header img[alt="Caliber"] + div { display: none; }
+}

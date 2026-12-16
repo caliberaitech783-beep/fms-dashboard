@@ -171,7 +171,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <div className="fms-theme min-h-screen">
+    <div className={`fms-theme min-h-screen${activeSection === "management" ? " management-page" : ""}`}>
       <DesktopNav
         active={activeSection}
         onChange={handleSectionChange}
@@ -187,7 +187,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
       />
       <main>
         {!desktopLayout && <TopBar user={currentUser} onLogout={onLogout} onOpenNotifications={() => handleSectionChange("notifications")} />}
-        <div className="px-3 pt-4 pb-20 lg:pb-4">
+        <div className="portal-content px-3 pt-4 pb-20 lg:pb-4">
         {showGlobalFilters && (
           <GlobalFilters
             title={allowedItems.find((item) => item.id === activeSection)?.label ?? "Fleet"}
@@ -199,8 +199,8 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
             onRefresh={reloadDashboard}
           />
         )}
-        <div className="min-w-0 w-full">
-          <div className="mb-4">
+        <div className="portal-section min-w-0 w-full">
+          <div className="mobile-nav-wrap mb-4">
             <MobileNav active={activeSection} onChange={handleSectionChange} items={allowedItems} />
           </div>
           {data.error ? (

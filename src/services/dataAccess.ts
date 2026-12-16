@@ -39,7 +39,18 @@ function normalizeVehicleModel(vehicle: Vehicle): Vehicle {
 }
 
 const portalRequests = new Map<string, Promise<PortalData>>();
-export function invalidatePortalData() { portalRequests.clear(); }
+let masterRequest: { token: string; promise: ReturnType<typeof equipmentMasterService.fleet> } | undefined;
+export function invalidatePortalData() { portalRequests.clear(); masterRequest = undefined; }
+
+function loadMaster() {
+  const token = getAuthSession()?.token ?? "";
+  if (masterRequest?.token === token) return masterRequest.promise;
+  const promise = equipmentMasterService.fleet();
+  masterRequest = { token, promise };
+  const clear = () => { if (masterRequest?.promise === promise) masterRequest = undefined; };
+  void promise.then(clear, clear);
+  return promise;
+}
 export function getPortalData(company = "All"): Promise<PortalData> {
   const key = `${getAuthSession()?.token ?? ""}|${company}`;
   const pending = portalRequests.get(key);
@@ -52,14 +63,15 @@ export function getPortalData(company = "All"): Promise<PortalData> {
   return promise;
 }
 async function loadPortalData(company: string): Promise<PortalData> {
-  const [selected, master] = await Promise.all([
-    fetchSelectedOemFleet(company),
-    equipmentMasterService.fleet(),
+  const [fleet, master] = await Promise.all([
+    fetchSelectedOemFleet(company).then(async selected => {
+      if (selected) return selected;
+      const [vehicles, records] = await Promise.all([apiClient.fleet.fetchVehicles(), apiClient.fleet.fetchTelemetry()]);
+      return { vehicles, records };
+    }),
+    loadMaster(),
   ]);
-  const [vehicles, records] = await Promise.all([
-    selected ? Promise.resolve(selected.vehicles) : apiClient.fleet.fetchVehicles(),
-    selected ? Promise.resolve(selected.records) : apiClient.fleet.fetchTelemetry(),
-  ]);
+  const { vehicles, records } = fleet;
   const normalizedVehicles = equipmentFleet(vehicles, master, company).map(normalizeVehicleModel);
   const normalizedVehicleById = new Map(normalizedVehicles.map((vehicle) => [vehicle.id, vehicle]));
   const normalizedRecords = records.filter(record => normalizedVehicleById.has(record.vehicleId)).map((record) => {
