@@ -1,6 +1,7 @@
 import type { Vehicle, Company } from '../types/fleet';
 import { equipmentMasterService, type EquipmentRecord } from './equipmentMasterService';
 import { DASHBOARD_SITES } from '../constants/sites';
+import { rosterCategory } from '../utils/filters';
 const key = (value: string) => {
   const serial = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   return /^(YV2|YS2)[A-HJ-NPR-Z0-9]{14}[A-Z][0-9]{2}$/.test(serial) ? serial.slice(0, 17) : serial;
@@ -30,7 +31,7 @@ export function equipmentFleet(vehicles: Vehicle[], rows: EquipmentRecord[], sel
     const company = masterCompany(row, source.company);
     if (!company || (selectedCompany !== 'All' && company.toLowerCase() !== selectedCompany.toLowerCase())) return [];
     const site = siteFor(row.location);
-    const category = /truck|tipper|haul/i.test(row.category) ? 'Truck' : row.category ? 'HEMM' : source?.assetCategory || (company === 'Volvo' || company === 'Scania' ? 'Truck' : 'Unknown');
+    const category = rosterCategory(source, row.category);
     const sources: Partial<Record<Company, Vehicle['source']>> = {Volvo:'VOLVO_RFMS_LIVE',Scania:'SCANIA_RFMS_LIVE',LiuGong:'LIUGONG_NBI_LIVE',Eicher:'EICHER_VECV_LIVE',Case:'CASE_EQUIPMENT_LIVE'};
     return [{ id: source?.id || `equipment-${row.id}`, source: sources[company],
       vehicleNumber: row.equipment, doorNumber: row.equipment, trackerId: source.trackerId,

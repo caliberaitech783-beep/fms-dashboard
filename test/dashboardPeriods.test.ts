@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { selectedShiftPeriods, reportTelemetry } from "../src/utils/dashboardPeriods.ts";
-import { filterVehicles } from "../src/utils/filters.ts";
+import { filterVehicles, rosterCategory } from "../src/utils/filters.ts";
 import { applyFleetFilterChange } from "../src/utils/filterState.ts";
 import type { DashboardFilters, Vehicle, FleetTelemetryRecord } from "../src/types/fleet.ts";
 import type { ReportPreview } from "../src/types/reports.ts";
 const filters = { dateFrom: "2026-09-16", dateTo: "2026-09-16", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule", shift: "All", siteId: "site-wcl-sasti-ocm", region: "WCL", company: "All", assetCategory: "All", assetType: "All", contractType: "All", modelNumber: "All", status: "All", vehicleNumber: "", lead: "All" } as DashboardFilters;
 const now = new Date("2026-09-18T12:00:00+05:30");
+test("Sasti Volvo rFMS trucks stay in the truck chart even with a generic master category", () => {
+  const truck = { vehicleNumber: "V1", siteId: filters.siteId, company: "Volvo", modelNumber: "VOLVO FMX500E", source: "VOLVO_RFMS_LIVE", assetCategory: "Truck" } as Vehicle;
+  const roster = [{ ...truck, assetCategory: rosterCategory(truck, "HEMM") }];
+  assert.equal(filterVehicles(roster, { ...filters, company: "Volvo", assetCategory: "Truck" }).length, 1);
+  assert.equal(rosterCategory({ ...truck, source: undefined, assetCategory: "HEMM" }, "Excavator"), "HEMM");
+});
 test("All Shifts includes each operational shift once, including overnight C", () => {
   const periods = selectedShiftPeriods(filters, now);
   assert.deepEqual(periods.map(p => p.shift), ["A", "B", "C"]);
