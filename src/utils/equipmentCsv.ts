@@ -1,9 +1,19 @@
 import type { EquipmentRecord } from "../services/equipmentMasterService";
 export const equipmentColumns = [
   ["equipment", "Equipment / Door no"], ["serialNumber", "Serial number / VIN"],
-  ["category", "Category"], ["model", "Model"], ["oem", "OEM"],
-  ["location", "Location"], ["roadStatus", "Road status"], ["driver", "Driver"],
+  ["category", "Category"], ["model", "Model"], ["oem", "Make"],
+  ["location", "Location"],
 ] as const;
+
+// The API replaces entire records. Keep fields outside the six editable columns.
+export function preserveEquipmentDetails(values: EquipmentRecord[], existing: EquipmentRecord[]) {
+  const serial = (row: EquipmentRecord) => row.serialNumber.trim().toUpperCase();
+  const bySerial = new Map(existing.map(row => [serial(row), row]));
+  return values.map(row => {
+    const previous = bySerial.get(serial(row));
+    return previous ? { ...row, roadStatus: previous.roadStatus, driver: previous.driver } : row;
+  });
+}
 export function equipmentCsv(rows: EquipmentRecord[]) {
   const cell = (value: string) => `"${(/^[=+@\-\t\r]/.test(value) ? "'" + value : value).replace(/"/g, '""')}"`;
   return "\uFEFF" + [equipmentColumns.map(([, label]) => cell(label)).join(","),
