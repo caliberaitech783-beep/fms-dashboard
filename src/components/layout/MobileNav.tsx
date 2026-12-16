@@ -56,7 +56,7 @@ export function MobileNav({ active, onChange, items = NAV_ITEMS }: MobileNavProp
     <>
       <nav
         aria-label="Primary mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-coal-200 bg-white/95 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-12px_30px_-24px_rgba(9,16,22,0.65)] backdrop-blur lg:hidden"
+        className="mobile-nav brand-band fixed inset-x-0 bottom-0 z-40 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-12px_30px_-24px_rgba(9,16,22,0.65)] backdrop-blur lg:hidden"
       >
         <div
           className="mx-auto grid max-w-xl gap-0.5"

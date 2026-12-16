@@ -85,7 +85,7 @@ export function TopBar({ user, onLogout, onOpenNotifications, compact = false }:
   }, [detailsOpen]);
 
   return (
-    <div className={compact ? "ml-auto shrink-0" : "relative z-40 border-b border-coal-200 bg-white px-4 py-3"}>
+    <div className={compact ? "account-bar ml-auto shrink-0 border-l border-white/30 pl-2" : "account-bar brand-band relative z-40 px-4 py-3"}>
       <div className="flex items-center justify-end gap-2">
         <div ref={detailsRef} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDetailsOpen(false); }}>
           <button ref={userButtonRef} type="button" aria-label="User details" aria-expanded={detailsOpen} aria-controls="user-details-panel" onClick={() => setDetailsOpen(!detailsOpen)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-right hover:bg-coal-50">
@@ -105,7 +105,7 @@ export function TopBar({ user, onLogout, onOpenNotifications, compact = false }:
           )}
         </div>
         {updateReady && <Button variant="primary" onClick={() => activateWaitingServiceWorker()}>Update now</Button>}
-        {onOpenNotifications && <button type="button" aria-label={"Notifications" + (unreadCount ? " (" + unreadCount + ")" : "")} title="Notifications" onClick={onOpenNotifications} className="relative rounded-lg p-2 text-coal-600 hover:bg-coal-50"><Bell className="h-5 w-5" />{unreadCount > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-ore-600 px-1 text-[10px] text-white">{unreadCount}</span>}</button>}
+        {onOpenNotifications && <button type="button" aria-label={"Notifications" + (unreadCount ? " (" + unreadCount + ")" : "")} title="Notifications" onClick={onOpenNotifications} className="relative rounded-lg p-2 text-coal-600 hover:bg-coal-50"><Bell className="h-5 w-5" />{unreadCount > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-rose-700 ring-1 ring-white px-1 text-[10px] text-white">{unreadCount}</span>}</button>}
         <button type="button" aria-label="Logout" title="Logout" onClick={onLogout} className="rounded-lg p-2 text-coal-600 hover:bg-coal-50"><LogOut className="h-5 w-5" /></button>
       </div>
     </div>

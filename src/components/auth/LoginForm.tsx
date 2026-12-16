@@ -38,18 +38,18 @@ export function LoginForm() {
         >
           <defs>
             <linearGradient id="mine-ridge" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#26353b" stopOpacity="0.9" />
-              <stop offset="1" stopColor="#0b151b" stopOpacity="0.98" />
+              <stop offset="0" stopColor="#763888" stopOpacity="0.9" />
+              <stop offset="1" stopColor="#321b55" stopOpacity="0.98" />
             </linearGradient>
             <linearGradient id="mine-floor" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#17252b" />
-              <stop offset="0.55" stopColor="#101c22" />
-              <stop offset="1" stopColor="#1a292f" />
+              <stop offset="0" stopColor="#482568" />
+              <stop offset="0.55" stopColor="#291947" />
+              <stop offset="1" stopColor="#592557" />
             </linearGradient>
           </defs>
           <path d="M0 236 176 164l133 44 181-101 158 101 182-52 151 81 182-110 175 56 262-94v431H0Z" fill="url(#mine-ridge)" />
           <path d="m0 332 195-68 181 30 169-65 178 52 184-54 191 61 181-50 140 42 181-65v295H0Z" fill="url(#mine-floor)" />
-          <g fill="none" stroke="#c8811a" strokeLinecap="round">
+          <g fill="none" stroke="#ff8697" strokeLinecap="round">
             <path d="M-20 374c203-72 382-60 550-5 206 68 371 61 555 0 197-66 357-57 535-2" opacity="0.2" strokeWidth="2" />
             <path d="M-26 413c203-72 392-59 565-3 201 65 361 59 541 2 205-65 367-60 556-4" opacity="0.12" />
           </g>
@@ -61,7 +61,7 @@ export function LoginForm() {
             <circle cx="145" cy="123" r="9" fill="#34434a" />
             <path d="M109 13h9v35h-9zM114 11h42v5h-42z" />
           </g>
-          <g fill="#d58a21" opacity="0.85">
+          <g fill="#ffc66d" opacity="0.85">
             <circle cx="267" cy="317" r="3" />
             <circle cx="922" cy="312" r="3" />
             <circle cx="1368" cy="284" r="3" />
@@ -71,15 +71,15 @@ export function LoginForm() {
 
       <div className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-10 lg:min-h-[calc(100vh-5rem)] lg:grid-cols-[1.1fr_0.9fr]">
         <section className="login-page__intro">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#e7a94e] backdrop-blur-sm">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-sm">
             <ShieldCheck className="h-4 w-4" />
             Secure Access
           </div>
           <h1 className="mt-5 max-w-2xl text-4xl font-semibold leading-tight tracking-[-0.02em] lg:text-5xl">
             Unified Mining Fleet Fuel Monitoring Portal
           </h1>
-          <div className="mt-5 h-1 w-16 rounded-full bg-ore-500" aria-hidden="true" />
-          <p className="mt-4 max-w-xl text-sm leading-6 text-coal-200 lg:text-base">
+          <div className="mt-5 h-1 w-16 rounded-full bg-amber-200" aria-hidden="true" />
+          <p className="mt-4 max-w-xl text-sm leading-6 text-white/95 lg:text-base">
             Login is required for dashboard, fleet, fuel, production, reports, integrations, WhatsApp delivery, master data, settings, and user administration.
           </p>
         </section>
@@ -137,7 +137,7 @@ export function LoginForm() {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   title={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword((current) => !current)}
-                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-coal-500 hover:bg-[#eadcc5] hover:text-coal-900 focus:outline-none focus:ring-2 focus:ring-ore-200"
+                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-coal-500 hover:bg-ore-50 hover:text-coal-900 focus:outline-none focus:ring-2 focus:ring-ore-200"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>

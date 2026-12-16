@@ -85,12 +85,12 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
         <ChartFrame height={360} title="Truck Model Efficiency · km/L" subtitle="Distance travelled per litre of fuel">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart margin={{ top: 28, right: 12, left: 0, bottom: 0 }} data={overview.modelPerformance.filter((row) => row.efficiencyUnit === "km/L")}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#205363" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
               <YAxis />
               <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2) + " km/L", "Efficiency"]} />
-              <Bar isAnimationActive={false} maxBarSize={44} dataKey="efficiency" name="km/L" fill="#72ddec" radius={[4, 4, 0, 0]}>
-                <LabelList dataKey="efficiency" position="top" fill="#d9f7fc" fontSize={12} formatter={formatBarValue} />
+              <Bar isAnimationActive={false} maxBarSize={44} dataKey="efficiency" name="km/L" fill="#6840a7" radius={[4, 4, 0, 0]}>
+                <LabelList dataKey="efficiency" position="top" fill="#23253e" fontSize={12} formatter={formatBarValue} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -98,11 +98,11 @@ export function ManagementDashboard({ overview, loading }: ManagementDashboardPr
         <ChartFrame height={360} title="Idling · %" subtitle="Scania: adjusted idling; other OEMs: reported idling">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart margin={{ top: 28, right: 12, left: 0, bottom: 0 }} data={overview.vehicleMetrics ?? []}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#205363" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={74} />
               <YAxis />
               <Tooltip cursor={false} formatter={(value: number) => [formatNumber(value, 2), "%"]} />
-              <Bar isAnimationActive={false} maxBarSize={44} dataKey="standstill" name="Idling %" fill="#39b8af" radius={[4, 4, 0, 0]} />
+              <Bar isAnimationActive={false} maxBarSize={44} dataKey="standstill" name="Idling %" fill="#ef5360" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </ChartFrame>

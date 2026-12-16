@@ -26,8 +26,8 @@ export function ChangePasswordForm() {
   };
 
   return (
-    <main className="min-h-screen bg-coal-50 px-4 py-10">
-      <div className="mx-auto max-w-xl rounded-lg border border-coal-200 bg-white p-5 shadow-sm">
+    <main className="min-h-screen brand-band px-4 py-10">
+      <div className="mx-auto max-w-xl text-coal-900 rounded-lg border border-coal-200 bg-white p-5 shadow-sm">
         <div className="mb-5 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-md bg-amber-100 text-amber-700">
             <ShieldAlert className="h-5 w-5" />

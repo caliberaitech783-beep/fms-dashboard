@@ -71,11 +71,11 @@ export function FuelDashboard({ summary, loading }: FuelDashboardProps) {
         <ChartFrame title="Truck km/L Comparison" subtitle="Lowest truck efficiency appears first">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={summary.truckComparison}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey={(row: FuelRow) => row.vehicle.vehicleNumber} interval={0} angle={-20} textAnchor="end" height={70} />
               <YAxis />
               <Tooltip formatter={(value: number) => formatNumber(value, 2)} />
-              <Bar dataKey="efficiency" name="km/L" fill="#1f9d74" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="efficiency" name="km/L" fill="#ef5360" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </ChartFrame>
@@ -83,11 +83,11 @@ export function FuelDashboard({ summary, loading }: FuelDashboardProps) {
         <ChartFrame title="HEMM L/hr Comparison" subtitle="Highest HEMM fuel rate appears first">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={summary.hemmComparison}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey={(row: FuelRow) => row.vehicle.vehicleNumber} interval={0} angle={-20} textAnchor="end" height={70} />
               <YAxis />
               <Tooltip formatter={(value: number) => formatNumber(value, 2)} />
-              <Bar dataKey="efficiency" name="L/hr" fill="#a56414" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="efficiency" name="L/hr" fill="#6840a7" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </ChartFrame>
@@ -110,13 +110,13 @@ function FuelBar({ title, data }: { title: string; data: Array<{ name: string; f
     <ChartFrame title={title}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
           <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={70} />
           <YAxis />
           <Tooltip formatter={(value: number) => formatNumber(value, 1)} />
           <Legend />
-          <Bar dataKey="fuelConsumedLitres" name="Fuel L" fill="#a56414" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="productionM3" name="Production m³" fill="#1f9d74" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="fuelConsumedLitres" name="Fuel L" fill="#6840a7" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="productionM3" name="Production m³" fill="#ef5360" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartFrame>

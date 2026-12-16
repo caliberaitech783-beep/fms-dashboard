@@ -187,9 +187,10 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
       />
       <main>
         {!desktopLayout && <TopBar user={currentUser} onLogout={onLogout} onOpenNotifications={() => handleSectionChange("notifications")} />}
-        <div className="flex flex-col items-start lg:flex-row">
+        <div className="px-3 pt-4 pb-20 lg:pb-4">
         {showGlobalFilters && (
           <GlobalFilters
+            title={allowedItems.find((item) => item.id === activeSection)?.label ?? "Fleet"}
             filters={filters}
             options={options}
             setFilter={setFilter}
@@ -198,7 +199,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
             onRefresh={reloadDashboard}
           />
         )}
-        <div className="min-w-0 w-full flex-1 px-4 py-4 lg:px-6">
+        <div className="min-w-0 w-full">
           <div className="mb-4">
             <MobileNav active={activeSection} onChange={handleSectionChange} items={allowedItems} />
           </div>

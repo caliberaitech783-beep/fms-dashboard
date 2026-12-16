@@ -238,16 +238,16 @@ export function DieselDashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-lg border border-coal-800 bg-coal-950 text-white shadow-command">
+      <section className="overflow-hidden rounded-lg brand-band text-white shadow-command">
         <div className="grid gap-6 px-5 py-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="warning">{DIESEL_REPORT_META.dataStatus}</Badge>
-              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ore-500">Duty-correct fuel control</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white">Duty-correct fuel control</span>
             </div>
             <h1 className="mt-3 text-2xl font-semibold">{DIESEL_REPORT_META.title}</h1>
-            <p className="mt-1 text-sm text-coal-300">{DIESEL_REPORT_META.company}</p>
-            <p className="mt-2 text-xs text-coal-400">{DIESEL_REPORT_META.reportingPeriod} · Diesel @ {formatRupees(DIESEL_REPORT_META.dieselPricePerLitre)}/L</p>
+            <p className="mt-1 text-sm text-white">{DIESEL_REPORT_META.company}</p>
+            <p className="mt-2 text-xs text-white">{DIESEL_REPORT_META.reportingPeriod} · Diesel @ {formatRupees(DIESEL_REPORT_META.dieselPricePerLitre)}/L</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField id="diesel-site" label="Site" value={siteFilter} onChange={(value) => setSiteFilter(value as SiteFilter)} options={siteFilters} dark />
@@ -318,7 +318,7 @@ export function DieselDashboard() {
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={performanceData} margin={{ top: 10, right: 10, left: 0, bottom: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
                 <XAxis dataKey="id" />
                 <YAxis unit="%" domain={[80, "dataMax + 10"]} />
                 <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
@@ -335,7 +335,7 @@ export function DieselDashboard() {
         <ChartFrame title="Mobile Idle Fuel Share by Unit" subtitle="Power equipment excluded · investigate above 10%; do not treat the threshold as proof of operator fault.">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={idleChartData} margin={{ top: 10, right: 10, left: 0, bottom: 10 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey="id" />
               <YAxis unit="%" />
               <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
@@ -378,13 +378,13 @@ export function DieselDashboard() {
         <ChartFrame title={`Major Fuel Losses — ${siteFilter}`} subtitle={`${formatNumber(totalAvoidableLoss)} L estimated opportunity in this illustrative June sample; not realized savings.`}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={paretoData} margin={{ top: 10, right: 10, left: 0, bottom: 55 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey="cause" interval={0} angle={-24} textAnchor="end" height={78} />
               <YAxis yAxisId="litres" />
               <YAxis yAxisId="percent" orientation="right" domain={[0, 100]} unit="%" />
               <Tooltip formatter={(value: number, name: string) => name === "Cumulative %" ? `${value.toFixed(1)}%` : `${formatNumber(value)} L`} />
               <Legend />
-              <Bar yAxisId="litres" dataKey="litres" name="Estimated opportunity" fill="#a56414" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="litres" dataKey="litres" name="Estimated opportunity" fill="#6840a7" radius={[4, 4, 0, 0]} />
               <Line yAxisId="percent" type="monotone" dataKey="cumulative" name="Cumulative %" stroke="#d64545" strokeWidth={2} />
               <ReferenceLine yAxisId="percent" y={80} stroke="#d64545" strokeDasharray="5 5" />
             </ComposedChart>
@@ -496,12 +496,12 @@ function EquipmentDetailDrawer({ row, onClose }: { row: DieselEquipmentRecord; o
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={weeklyProfile} margin={{ top: 12, right: 16, bottom: 6, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
                 <XAxis dataKey="week" />
                 <YAxis unit="%" domain={[80, "dataMax + 10"]} />
                 <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
                 <ReferenceLine y={100} stroke="#1f9d74" strokeDasharray="4 4" label="Baseline" />
-                <Line type="monotone" dataKey="index" name="Consumption index" stroke="#a56414" strokeWidth={3} dot={{ r: 4 }} />
+                <Line type="monotone" dataKey="index" name="Consumption index" stroke="#6840a7" strokeWidth={3} dot={{ r: 4 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>

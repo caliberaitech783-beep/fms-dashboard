@@ -70,14 +70,14 @@ export function ProductionDashboard({ summary, loading }: ProductionDashboardPro
         <ChartFrame title="Production vs Fuel Consumed">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={summary.productionFuelTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
               <XAxis dataKey="name" />
               <YAxis yAxisId="left" />
               <YAxis yAxisId="right" orientation="right" />
               <Tooltip formatter={(value: number) => formatNumber(value, 1)} />
               <Legend />
-              <Area yAxisId="left" dataKey="productionM3" name="Production m³" stroke="#1f9d74" fill="#1f9d74" fillOpacity={0.18} />
-              <Area yAxisId="right" dataKey="fuelConsumedLitres" name="Fuel L" stroke="#a56414" fill="#a56414" fillOpacity={0.18} />
+              <Area yAxisId="left" dataKey="productionM3" name="Production m³" stroke="#ef5360" fill="#ef5360" fillOpacity={0.18} />
+              <Area yAxisId="right" dataKey="fuelConsumedLitres" name="Fuel L" stroke="#6840a7" fill="#6840a7" fillOpacity={0.18} />
             </AreaChart>
           </ResponsiveContainer>
         </ChartFrame>
@@ -106,14 +106,14 @@ function MetricBar({
     <ChartFrame title={title}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e7ebee" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#d5def1" />
           <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={70} />
           <YAxis />
           <Tooltip formatter={(value: number) => formatNumber(value, 1)} />
           <Legend />
-          <Bar dataKey="productionM3" name="Production m³" fill="#1f9d74" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="trips" name="Trips" fill="#2f80ed" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="fuelConsumedLitres" name="Fuel L" fill="#a56414" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="productionM3" name="Production m³" fill="#ef5360" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="trips" name="Trips" fill="#0f8078" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="fuelConsumedLitres" name="Fuel L" fill="#6840a7" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartFrame>
