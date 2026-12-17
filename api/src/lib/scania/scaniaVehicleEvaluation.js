@@ -35,6 +35,8 @@ const SITE_MAPPINGS = {
   },
 };
 
+SITE_MAPPINGS["site-wcl-dhoptala-ocm"] = { ...SITE_MAPPINGS["Sasti OCM"], fmsSite: "Dhoptala OC (2nd)", fmsSiteId: "site-wcl-dhoptala-ocm", scaniaSite: "Dhoptala" };
+
 const SHIFT_MAPPINGS = {
   A: {
     code: "A",

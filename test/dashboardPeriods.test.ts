@@ -122,3 +122,18 @@ test("Scania chart telemetry uses the report's adjusted idling formula and prese
   preview.rows[0]["Consumption liquid fuel (litres/h)"]=null;
   assert.equal(reportTelemetry(preview,vehicles,snapshots)[0].rawMetrics.adjustedIdling,null);
 });
+
+test("LiuGong daily totals match by serial without a live snapshot or invented distance", () => {
+  const vehicle = { id:"m", trackerId:"LG123", company:"LiuGong", vehicleNumber:"HP-01", assetCategory:"Truck" } as Vehicle;
+  const preview = {oem:"LiuGong",period:{shift:"ALL_DAY",date:"2026-12-16"}, rows:[
+    {"Machine S/N":"LG123","Days reported":1,"Fuel (L)":85,"Engine hours":5,"Idle hours":1,"Idling (%)":20,"Avg fuel (L/h)":17},
+    {"Machine S/N":"LG124","Days reported":1,"Fuel (L)":100},
+    {"Machine S/N":"LG123","Days reported":0}
+  ]} as unknown as ReportPreview;
+  const rows=reportTelemetry(preview,[vehicle],[]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].fuelConsumedLitres,85);
+  assert.equal(rows[0].truckEfficiencyKmPerLitre,null);
+  assert.equal(cumulativeIdling(rows),20);
+  assert.equal(rows[0].rawMetrics.averageDiesel,17);
+});

@@ -34,6 +34,8 @@ export interface StatusDistribution {
 }
 
 export interface DashboardOverview {
+  liuGongDaily?: boolean;
+  hasDailyReadings?: boolean;
   kpis: KpiMetric[];
   periodNotice?: string;
   fleetIdlingPercentage: number | null;

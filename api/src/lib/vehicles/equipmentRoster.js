@@ -10,7 +10,7 @@ function equipmentOem(row, apiOem) {
  for (const name of ['Volvo','Scania','LiuGong','Eicher','CASE']) if (text.includes(name.toLowerCase())) return name;
  const vin=key(row.serialNumber);
  if(vin.startsWith('YV2')) return 'Volvo';
- if(vin.startsWith('YS2')) return 'Scania';
+ if(vin.startsWith('YS2') || vin.startsWith('MYKG')) return 'Scania';
  if(vin.startsWith('LGI') || vin.startsWith('CLG')) return 'LiuGong';
  return apiOem || null;
 }

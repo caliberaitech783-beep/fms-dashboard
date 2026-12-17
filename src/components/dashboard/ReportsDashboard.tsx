@@ -1,4 +1,4 @@
-import { liuGongDailyFilters } from "../../utils/filterState";
+import { liuGongDailyFilters, previousLiuGongDay } from "../../utils/filterState";
 import { ArrowLeft, Clock, Download, FileSpreadsheet, FileText, RefreshCw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../../auth/AuthContext";
@@ -608,6 +608,7 @@ export function ReportsDashboard({
               {!preview.error && preview.notice && (
                 <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   {preview.notice}
+                  {preview.oem === "LiuGong" && preview.period && !hasReportData && <Button onClick={() => onFiltersChange?.(previousLiuGongDay(filters))}>View previous day</Button>}
                   {preview.oem === "LiuGong" && !preview.period && <Button onClick={() => onFiltersChange?.(liuGongDailyFilters(filters))}>Use daily totals | All Shifts</Button>}
                 </div>
               )}
