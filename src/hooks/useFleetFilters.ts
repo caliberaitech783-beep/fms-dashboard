@@ -22,12 +22,12 @@ const defaultFilters: DashboardFilters = {
   timeTo: "23:59",
   timePeriodMode: "schedule",
   shift: "A",
-  siteId: "All",
+  siteId: "site-wcl-sasti-ocm",
   region: "WCL",
   contractType: "All",
-  assetCategory: "All",
+  assetCategory: "Truck",
   assetType: "All",
-  company: "All",
+  company: "Volvo",
   modelNumber: "All",
   vehicleNumber: "",
   status: "All",
@@ -62,8 +62,7 @@ const CATEGORY_OEMS: Partial<Record<Vehicle["assetCategory"], Vehicle["company"]
 
 function initialFilters(management: boolean): DashboardFilters {
   if (!management) return defaultFilters;
-  const siteId = "site-wcl-gauri-pauni";
-  return { ...defaultFilters, siteId, assetCategory: "Truck", ...currentShiftPeriod(siteId) };
+  return { ...defaultFilters, ...currentShiftPeriod(defaultFilters.siteId) };
 }
 
 export function useFleetFilters(management: boolean) {
