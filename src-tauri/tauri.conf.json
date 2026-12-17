@@ -32,7 +32,7 @@
     "publisher": "CMLL",
     "category": "Business",
     "shortDescription": "Fleet fuel monitoring portal",
-    "longDescription": "Unified Mining Fleet Fuel Monitoring Portal for fleet fuel, reports, notifications, and operations.",
+    "longDescription": "Connected Fleet Fuel Monitoring Portal for fleet fuel, reports, notifications, and operations.",
     "icon": ["icons/icon.png"],
     "createUpdaterArtifacts": true
   }

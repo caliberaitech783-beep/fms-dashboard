@@ -1,6 +1,6 @@
 {
   "id": "/?source=pwa",
-  "name": "Unified Mining Fleet Fuel Monitoring Portal",
+  "name": "Connected Fleet Fuel Monitoring Portal",
   "short_name": "CMLL FMS",
   "description": "Fleet fuel, production, utilization, alerts, reports, and notification command center.",
   "start_url": "/?source=pwa",

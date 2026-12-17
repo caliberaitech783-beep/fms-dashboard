@@ -76,7 +76,7 @@ export function LoginForm() {
             Secure Access
           </div>
           <h1 className="mt-5 max-w-2xl text-4xl font-semibold leading-tight tracking-[-0.02em] lg:text-5xl">
-            Unified Mining Fleet Fuel Monitoring Portal
+            Connected Fleet Fuel Monitoring Portal
           </h1>
           <div className="mt-5 h-1 w-16 rounded-full bg-amber-200" aria-hidden="true" />
           <p className="mt-4 max-w-xl text-sm leading-6 text-white/95 lg:text-base">
