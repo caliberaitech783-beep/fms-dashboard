@@ -131,7 +131,6 @@ jobs:
             --name cmll-fms-api-b3-783 \
             --resource-group "$resource_group" \
             --settings \
-              "AzureWebJobs.liugongLiveSync.Disabled=false" \
               "AzureWebJobs.liugongDailySync.Disabled=false" \
               "AzureWebJobs.volvoReportCollector.Disabled=false" \
               "AzureWebJobs.volvoScheduledSync.Disabled=false" \
@@ -191,7 +190,7 @@ jobs:
           enable-oryx-build: ""
 
       - name: Verify saved LiuGong readings
-        timeout-minutes: 12
+        timeout-minutes: 9
         run: node scripts/verify-liugong-sync.js
 
       - name: Verify Volvo background collector
