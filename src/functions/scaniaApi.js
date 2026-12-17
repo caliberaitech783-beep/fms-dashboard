@@ -1,5 +1,6 @@
 const { listEquipment } = require("../lib/vehicles/equipmentMasterStore");
-const { importedRoster, rosterRevision, key } = require("../lib/vehicles/equipmentRoster");
+const { scaniaRoster, linkSnapshot } = require("../lib/scania/scaniaRoster");
+const { rosterRevision, key } = require("../lib/vehicles/equipmentRoster");
 const { app } = require("@azure/functions");
 const { timingSafeEqual } = require("node:crypto");
 const { loadLocalEnv } = require("../lib/loadLocalEnv");
@@ -411,7 +412,8 @@ async function handleSnapshot(request, context) {
   if (request.method === "OPTIONS") return response(request, 204, null);
   try {
     await requireActor(request);
-    return response(request, 200, await getLiveScaniaSnapshot({ allowBootstrap: true }));
+    const [snapshot, equipment] = await Promise.all([getLiveScaniaSnapshot({ allowBootstrap: true }), listEquipment()]);
+    return response(request, 200, linkSnapshot(snapshot, equipment));
   } catch (error) {
     return failureResponse(request, context, error, "snapshot");
   }
@@ -429,7 +431,7 @@ async function handleManualRefresh(request, context) {
       ok: true,
       sync,
       analytics,
-      snapshot: await getLiveScaniaSnapshot({ allowBootstrap: false, force: true }),
+      snapshot: linkSnapshot(await getLiveScaniaSnapshot({ allowBootstrap: false, force: true }), await listEquipment()),
     });
   }, context);
 }
@@ -528,14 +530,11 @@ async function handleVehicleEvaluation(request, context) {
       });
     }
     const logger = createLogger(context);
-    const snapshot = await getLiveScaniaSnapshot({ allowBootstrap: true });
     const equipment = await listEquipment();
-    const connected = new Set(snapshot.vehicles.map(vehicle => key(vehicle.trackerId)));
-    const reportVehicles = importedRoster(equipment, "Scania", [...connected]).filter(row => connected.has(key(row.vin))).map(row => ({...row,vin:key(row.vin)}));
-    const resource = reportSnapshotResource(body) + "-master-" + rosterRevision(equipment);
+    const resource = reportSnapshotResource(body) + "-master-chassis-" + rosterRevision(equipment);
     let result;
     try {
-      result = await generateScaniaStatusReport(body, { importedVehicles: reportVehicles });
+      result = await generateScaniaStatusReport(body, { equipment });
       await saveSnapshot(resource, result, {
         endpoint: result?.meta?.endpoint || "ScaniaDriverwiseStandstillReport",
         fetchedAt: result.generatedAt,
@@ -624,7 +623,7 @@ async function handleShiftSummary(request, context) {
     const logger = createLogger(context);
     const statusResult = await getShiftStatusSnapshot(logger);
     const connected = new Set((statusResult.vehicles || []).map(vehicle => key(vehicle.trackerId)));
-    const scaniaSiteMasters = importedRoster(await listEquipment(), "Scania", [...connected]).filter(row => connected.has(key(row.vin))).map(row => ({...row,vin:key(row.vin)}));
+    const scaniaSiteMasters = scaniaRoster(await listEquipment(), [...connected]).filter(row => connected.has(key(row.vin))).map(row => ({...row,vin:key(row.vin)}));
     const subscribedVins = new Set(scaniaSiteMasters.map(vehicle => vehicle.vin.toUpperCase()));
     const report = buildScaniaShiftSummary({
       vehicles: scaniaSiteMasters.map((vehicle) => ({
