@@ -1,0 +1,146 @@
+const service = require("./service");
+const store = require("./store");
+const HOUR = 3600000;
+const round = value => value == null ? null : Math.round(value * 1000) / 1000;
+const ratio = (a,b,scale=1) => a != null && b > 0 ? round(a * scale / b) : null;
+
+function normalize(equipment, now) {
+  const allowed = new Set(service.fleet.map(m => m.serialNumber));
+  const rows = [];
+  for (const item of equipment) {
+    const serial = item.EquipmentHeader?.PIN;
+    if (!allowed.has(serial)) continue;
+    const row = {serial};
+    for (const [name,field,property] of [
+      ["engine","CumulativeHours","Hour"], ["idle","CumulativeIdleHours","Hour"],
+      ["fuel","FuelConsumed","FuelConsumed"], ["km","DistanceOdometer","DistanceOdometer"],
+      ["rpm","EngineSpeed","EngineSpeed"], ["speed","Speed","Speed"], ["lifts","LiftTimes","LiftTimes"]
+    ]) {
+      const metric = item[field], time = Date.parse(metric?.datetime), value = metric?.[property];
+      if (!Number.isFinite(time) || time > now || now-time > 15*60000) continue;
+      if (name === "fuel" && metric.fuelUnits && !/^lit(er|re)s?$/i.test(metric.fuelUnits)) continue;
+      if (value != null && String(value).trim() && Number.isFinite(Number(value)) && Number(value)>=0)
+        row[name] = [time, Number(value)];
+    }
+    if (Object.keys(row).length > 1) rows.push(row);
+  }
+  return rows;
+}
+
+async function collect() {
+  const equipment = await service.liveEquipment();
+  const now = Date.now(), rows = normalize(equipment, now);
+  if (!rows.length) throw Error("No recent machine readings");
+  await store.saveLive(rows, now);
+  return {requested:service.fleet.length, recent:rows.length, returned:equipment.length};
+}
+
+function windows(from,to,shift,startTime,stopTime) {
+  const invalid = () => { throw Object.assign(Error("Invalid LiuGong period"), {statusCode:400}); };
+  const date = d => {
+    const ms = Date.parse(d+"T00:00:00+05:30");
+    if (!Number.isFinite(ms) || new Date(ms+5.5*HOUR).toISOString().slice(0,10)!==d) invalid();
+    return ms;
+  };
+  const first=date(from), last=date(to);
+  if (last<first || last-first>31*24*HOUR) invalid();
+  if (shift==="custom") {
+    if (![startTime,stopTime].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) invalid();
+    const start=Date.parse(from+"T"+startTime+":00+05:30"), end=Date.parse(to+"T"+stopTime+":00+05:30");
+    if (end<=start) invalid();
+    return [[start,end]];
+  }
+  if (!["A","B","C","All"].includes(shift)) invalid();
+  const ranges=[];
+  for(let day=first;day<=last;day+=24*HOUR) {
+    for (const name of shift==="All" ? ["A","B","C"] : [shift]) {
+      const start=day+({A:5,B:13,C:21})[name]*HOUR;
+      ranges.push([start,start+8*HOUR]);
+    }
+  }
+  return ranges;
+}
+
+function summarize(serialNumber, samples, ranges) {
+  const sums = {}, times = new Set();
+  let estimated=false, intervals=0, lastSyncAt=null;
+  for (const [start,end] of ranges) {
+    const series = name => {
+      const values = new Map();
+      for (const row of samples) {
+        const point = row[name];
+        if (point && point[0]>=start && point[0]<=end) values.set(...point);
+      }
+      return [...values].sort((a,b)=>a[0]-b[0]);
+    };
+    const delta = name => {
+      const points=series(name);
+      if (points.length<2 || points.some((p,i)=>i && p[1]<points[i-1][1])) return null;
+      const span=(points.at(-1)[0]-points[0][0])/HOUR;
+      const value=points.at(-1)[1]-points[0][1];
+      // Allow one 0.05 h meter tick for rounding, never exceed elapsed time.
+      if (name==="engine" || name==="idle") return value>span+0.051 ? null : Math.min(value,span);
+      return value;
+    };
+    const engine=delta("engine"), fuel=delta("fuel"), distance=delta("km");
+    const aligned = (a,b) => {
+      const x=series(a), y=series(b);
+      return x.length>=2 && y.length>=2 && x[0][0]===y[0][0] && x.at(-1)[0]===y.at(-1)[0];
+    };
+    if (!aligned("engine","fuel") && fuel!=null) sums.missingRate=true;
+    if (!aligned("km","fuel") && fuel!=null) sums.missingEfficiency=true;
+    let idle=aligned("idle","engine") ? delta("idle") : null;
+    if (idle==null && engine>0 && !series("idle").length) {
+      const speeds=new Map(series("speed"));
+      const meter=series("engine");
+      const points=series("rpm").filter(([time])=>speeds.has(time) && time>=meter[0][0] && time<=meter.at(-1)[0]);
+      let seconds=0, covered=0;
+      for (let i=1;i<points.length;i++) {
+        const [time,rpm]=points[i-1], gap=(points[i][0]-time)/1000;
+        if (gap>600) continue;
+        covered+=gap;
+        if (rpm>0 && speeds.get(time)===0) seconds+=gap;
+      }
+      if (covered && covered >= (meter.at(-1)[0]-meter[0][0])/1000*0.8) {
+        idle=Math.min(engine,seconds/3600);
+        estimated=true;
+      }
+    }
+    if (engine==null || idle>engine) idle=null;
+    const metrics={engineHours:engine, fuelLitres:fuel, distanceKm:distance, idleHours:idle, lifts:delta("lifts")};
+    for (const name of ["engine","fuel","km","idle","lifts"]) for (const [time] of series(name)) times.add(time);
+    if (!Object.values(metrics).some(v=>v!=null)) continue;
+    intervals++;
+    for (const [key,value] of Object.entries(metrics)) if (value!=null) {
+      sums[key]=(sums[key]||0)+value;
+      sums[key+"Count"]=(sums[key+"Count"]||0)+1;
+    }
+  }
+  const total = key => round(sums[key]);
+  const complete = key => sums[key+"Count"]===intervals ? total(key) : null;
+  const engine=complete("engineHours"), idle=complete("idleHours"), fuel=complete("fuelLitres");
+  if (times.size) lastSyncAt=new Date(Math.max(...times)).toISOString();
+  return {serialNumber, engineHours:total("engineHours"), idleHours:total("idleHours"),
+    workingHours:engine!=null && idle!=null ? round(engine-idle) : null,
+    fuelLitres:total("fuelLitres"), distanceKm:total("distanceKm"), lifts:total("lifts"),
+    fuelRate:sums.missingRate ? null : ratio(fuel,engine), efficiency:sums.missingEfficiency ? null : ratio(complete("distanceKm"),fuel),
+    idlePercent:ratio(idle,engine,100), workPercent:ratio(idle==null || engine==null ? null : engine-idle,engine,100),
+    idleSource:total("idleHours")==null ? null : estimated ? "Estimated" : "Meter",
+    samples:times.size, intervals, lastSyncAt,
+    firstReading:times.size ? new Date(Math.min(...times)).toISOString() : null};
+}
+
+async function report(ranges, fleet, storage=store, now=Date.now()) {
+  const start=ranges[0][0], end=ranges.at(-1)[1];
+  const batches=start>now ? [] : await storage.readLive(start,Math.min(end,now));
+  const grouped=new Map(fleet.map(m=>[m.serialNumber,[]]));
+  for (const batch of batches) for (const row of batch.rows) grouped.get(row.serial)?.push(row);
+  return {generatedAt:new Date(now).toISOString(), vehicles:service.vehicles(fleet),
+    start:new Date(start).toISOString(), end:new Date(Math.max(start,Math.min(end,now))).toISOString(),
+    rows:fleet.map(m=>summarize(m.serialNumber,grouped.get(m.serialNumber),ranges)),
+    byShift:ranges.length>=3 && ranges[1][0]===ranges[0][1] ? ["A","B","C"].map((shift,i)=>({
+      shift, rows:fleet.map(m=>summarize(m.serialNumber,grouped.get(m.serialNumber),ranges.filter((_,j)=>j%3===i)))
+    })) : undefined,
+    notice:"Five-minute readings within the selected period. Totals cover measured intervals only. Truck idling is estimated from engine RPM and zero speed. Driver identities are unavailable."};
+}
+module.exports={collect, normalize, windows, summarize, report};
