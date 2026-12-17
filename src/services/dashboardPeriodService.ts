@@ -1,6 +1,7 @@
 import type { DashboardFilters, FleetTelemetryRecord, Vehicle } from "../types/fleet";
 import { isLiveOemSource } from "../utils/filters";
 import { reportTelemetry, selectedShiftPeriods } from "../utils/dashboardPeriods";
+import { fetchLiuGongReport } from "./liugongService";
 import { fetchVolvoDriverStandstillReport } from "./volvoDriverReportService";
 import { fetchScaniaDriverStandstillReport } from "./scaniaReportService";
 
@@ -84,13 +85,21 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
       });
     }
   }
+  const machines = live.filter(v => v.company === "LiuGong" && v.siteId);
+  if (machines.length) jobs.push(async () => {
+    const preview = await fetchLiuGongReport("LiuGong Report", { ...filters, company: "LiuGong" });
+    records.push(...reportTelemetry(preview, machines));
+    const message = preview.error?.message || preview.notice;
+    if (message) issues.add(message);
+    completed++;
+  });
   let next = 0;
   let completed = 0;
   let lastProgress = 0;
   await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
     while (!signal?.aborted && next < jobs.length) await jobs[next++]();
   }));
-  const unsupported = [...new Set(live.filter((v) => !["Volvo", "Scania"].includes(v.company) || !v.siteId).map((v) => v.company))];
+  const unsupported = [...new Set(live.filter((v) => !["Volvo", "Scania", "LiuGong"].includes(v.company) || !v.siteId).map((v) => v.company))];
   if (unsupported.length) issues.add(`Shift consumption unavailable for ${unsupported.join(", ")}; cumulative readings are excluded.`);
   if (saved.size) {
     issues.add("Volvo refresh incomplete. Showing saved readings for the same shift.");

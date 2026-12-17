@@ -67,3 +67,8 @@ export function applyFleetFilterChange<K extends keyof DashboardFilters>(
 export function liuGongDailyFilters(filters: DashboardFilters): DashboardFilters {
   return { ...filters, company: "LiuGong", shift: "All", timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "custom", modelNumber: "All" };
 }
+
+export function previousLiuGongDay(filters: DashboardFilters): DashboardFilters {
+  const date = new Date(Date.parse(filters.dateFrom + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  return { ...liuGongDailyFilters(filters), dateFrom: date, dateTo: date, modelNumber: filters.modelNumber };
+}

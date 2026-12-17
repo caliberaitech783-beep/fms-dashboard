@@ -12,7 +12,7 @@ export function masterCompany(row: EquipmentRecord, fallback?: Company): Company
   const explicit = names.find(name => label.includes(name.toLowerCase()));
   if (explicit) return explicit;
   if (row.serialNumber.startsWith('YV2')) return 'Volvo';
-  if (row.serialNumber.startsWith('YS2')) return 'Scania';
+  if (/^(YS2|MYKG)/.test(key(row.serialNumber))) return 'Scania';
   if (/^(LGI|CLG)/.test(row.serialNumber)) return 'LiuGong';
   return fallback;
 }
@@ -24,18 +24,19 @@ export function siteFor(location: string) {
   return DASHBOARD_SITES.find(site => site.id === aliases.find(([pattern]) => pattern.test(name))?.[1]);
 }
 export function equipmentFleet(vehicles: Vehicle[], rows: EquipmentRecord[], selectedCompany = 'All'): Vehicle[] {
-  const byVin = new Map(vehicles.map(vehicle => [key(vehicle.trackerId), vehicle]));
+  const byVin = new Map(vehicles.map(vehicle => [key(vehicle.equipmentSerial || vehicle.trackerId), vehicle]));
   return rows.flatMap(row => {
     const source = byVin.get(key(row.serialNumber));
-    if (!source) return [];
-    const company = masterCompany(row, source.company);
+    const company = masterCompany(row, source?.company);
+    // Keep historical Scania reports available during live feed gaps.
+    if (!source && !(company === 'Scania' && selectedCompany === 'Scania')) return [];
     if (!company || (selectedCompany !== 'All' && company.toLowerCase() !== selectedCompany.toLowerCase())) return [];
     const site = siteFor(row.location);
-    const category = rosterCategory(source, row.category);
+    const category = source ? rosterCategory(source, row.category) : 'Truck';
     const sources: Partial<Record<Company, Vehicle['source']>> = {Volvo:'VOLVO_RFMS_LIVE',Scania:'SCANIA_RFMS_LIVE',LiuGong:'LIUGONG_NBI_LIVE',Eicher:'EICHER_VECV_LIVE',Case:'CASE_EQUIPMENT_LIVE'};
     return [{ id: source?.id || `equipment-${row.id}`, source: sources[company],
-      vehicleNumber: row.equipment, doorNumber: row.equipment, trackerId: source.trackerId,
-      company, assetCategory: category, assetType: source?.assetType || null,
+      vehicleNumber: row.equipment, doorNumber: row.equipment, trackerId: source?.trackerId || row.serialNumber,
+      company, assetCategory: category, assetType: source ? source.assetType : "Truck",
       modelNumber: row.model || source?.modelNumber || null, siteId: site?.id || null, siteName: row.location || null,
       contractType: site?.contractType || null, fuelMeasurementUnit: category === 'Truck' ? 'km/L' : 'L/hr',
       trackerProvider: source?.trackerProvider || company, status: source?.status || 'unknown', active: true,

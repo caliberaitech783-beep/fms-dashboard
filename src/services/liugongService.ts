@@ -39,7 +39,10 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
     const vehicles = (await applyEquipmentMaster(data.vehicles, "LiuGong")).map(v => ({ ...v, modelNumber: getWorkbookModelName(v.assetType, v.company, v.modelNumber) }));
     const selected = filterVehicles(vehicles, filters);
     const bySerial = new Map(data.rows?.map(r => [r.serialNumber, r]));
-    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: data.notice,
+    const count = selected.filter(v => (bySerial.get(v.trackerId)?.daysReported ?? 0) > 0).length;
+    const coverage = count ? count + " of " + selected.length + " machines have readings." :
+      "No daily readings received for these dates. Try the previous completed day.";
+    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: [coverage, data.notice].filter(Boolean).join(" "),
       period: { date: filters.dateFrom, shift: "ALL_DAY", start: `${filters.dateFrom}T00:00:00+05:30`,
         end: `${filters.dateTo}T23:59:59+05:30`, timezone: "Asia/Kolkata" },
       rows: selected.map(v => { const r = bySerial.get(v.trackerId); return {

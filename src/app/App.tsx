@@ -262,7 +262,7 @@ function renderSection(
       if (isVolvoCeView(filters)) return data.ceFleet
         ? <VolvoCeDashboard key={JSON.stringify(filters)} fleet={data.ceFleet} filters={filters} />
         : <LoadingState />;
-      return <ManagementDashboard overview={data.overview} loading={data.loading} />;
+      return <ManagementDashboard overview={data.overview} loading={data.loading} filters={filters} onFiltersChange={onFiltersChange} />;
     case "fleet":
       return <FleetDashboard rows={data.fleetRows} alerts={data.alerts} loading={data.loading} onReload={onFleetReload} onRefresh={onFleetRefresh} />;
     case "reports":
@@ -300,6 +300,6 @@ function renderSection(
     case "settings":
       return <SettingsDashboard />;
     default:
-      return <ManagementDashboard overview={data.overview} loading={data.loading} />;
+      return <ManagementDashboard overview={data.overview} loading={data.loading} filters={filters} onFiltersChange={onFiltersChange} />;
   }
 }

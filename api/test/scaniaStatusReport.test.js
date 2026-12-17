@@ -83,3 +83,15 @@ test("lists the full mapped fleet including vehicles with no or one history samp
   assert.equal(result.rows[81].fuelConsumedLitres, null);
   assert.match(result.notice, /82 mapped vehicles shown; 70 with measured runtime, 12 with runtime unavailable/);
 });
+
+test("matches unique Scania chassis across VIN variants without a live snapshot", async () => {
+  const master = {equipment:"S38",serialNumber:"MYKG8X4K0M5616232",oem:"Scania",location:"Sasti OC"};
+  const events = [status("05:00",100,{vin:"MYKG8X4J005616232"}),status("08:00",102,{vin:"MYKG8X4J005616232"})];
+  const result=await report(events,{equipment:[master]});
+  assert.equal(result.rows[0].distanceDrivenKm,20);
+  assert.equal(result.rows[0].registrationNumber,"S38");
+  const ambiguous=await report(events,{equipment:[master,{...master,serialNumber:"MYKG8X4K0N5616232",location:"Dhoptala OC (2nd)"}]});
+  assert.equal(ambiguous.rows[0].distanceDrivenKm,null);
+  const exact=await report(events,{equipment:[master,{...master,serialNumber:events[0].vin,location:"Dhoptala OC (2nd)"}]});
+  assert.equal(exact.rows[0].distanceDrivenKm,null);
+});

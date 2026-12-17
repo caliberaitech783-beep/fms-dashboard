@@ -1,5 +1,7 @@
 const { createScaniaClientFromEnv } = require("./scaniaClient");
 const { validateReportInput } = require("./scaniaVehicleEvaluation");
+const { scaniaRoster } = require("./scaniaRoster");
+const { key } = require("../vehicles/equipmentRoster");
 const { normalizeKey } = require("../vehicles/vehicleMasterIntegration");
 const { eventVin, eventCreatedTime, eventReceivedTime, eventAccumulated } = require("../volvo/vehicleStatusNormalizer");
 
@@ -36,12 +38,14 @@ async function generateScaniaStatusReport(input, options = {}) {
     latestOnly: false, startTime: new Date(start).toISOString(),
     stopTime: new Date(end).toISOString(), dateType: "created",
   }) : { records: [], status: 200, endpoint: null };
-  const masters = new Map((options.importedVehicles || [])
+  // Resolve against the selected period even if a truck is absent from the live snapshot.
+  const roster = options.equipment ? scaniaRoster(options.equipment, result.records.map(eventVin)) : options.importedVehicles || [];
+  const masters = new Map(roster
     .filter((vehicle) => vehicle.vin && importedVehicleMatchesSite(vehicle, request.siteMapping))
-    .map((vehicle) => [normalizeKey(vehicle.vin), vehicle]));
+    .map((vehicle) => [key(vehicle.vin), vehicle]));
   const grouped = new Map();
   for (const record of result.records || []) {
-    const vin = normalizeKey(eventVin(record));
+    const vin = key(eventVin(record));
     const time = Date.parse(eventCreatedTime(record) || eventReceivedTime(record));
     // Only differences between readings inside this window are measured. Never
     // import a daily total or assume pre-shift activity belongs to this shift.

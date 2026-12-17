@@ -122,7 +122,7 @@ export const dashboardService = {
             publish();
           }, signal, now, reports.get(part.name));
           part.records = result.records;
-          part.notice = result.notice;
+          part.notice = [data.unavailable?.length ? part.name + " live status unavailable." : "", result.notice].filter(Boolean).join(" ");
         }
         part.done = true;
         publish();
@@ -144,14 +144,17 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
     }
     const performanceRows = getVehiclePerformanceRows(filteredRecords, filteredVehicles).map(row => {
       const parts = byVehicle.get(row.vehicle.id) ?? [];
+      const rate = parts[0]?.rawMetrics.averageDiesel;
       return {
         ...row,
+        efficiency: row.vehicle.company === "LiuGong" ? (typeof rate === "number" ? rate : null) : row.efficiency,
         hasDistance: parts.some(record => Number.isFinite(record.distanceKm)),
         idlePercentage: cumulativeIdling(parts),
       };
     });
     const kpiValues = aggregateDashboardKpis(filteredRecords, filteredVehicles, filters);
-    const truckRecords = filteredRecords.filter((record) => record.assetCategory === "Truck");
+    const daily = filters.company === "LiuGong";
+    const truckRecords = filteredRecords.filter(record => record.assetCategory === "Truck" && record.company !== "LiuGong");
     const fuel = truckRecords.reduce((sum, record) => sum + (record.fuelConsumedLitres ?? 0), 0);
     const distance = truckRecords.reduce((sum, record) => sum + (record.distanceKm ?? 0), 0);
     kpiValues.averageTruckEfficiency = fuel > 0 ? distance / fuel : null;
@@ -162,8 +165,23 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       value: filteredVehicles.filter((vehicle) => vehicle.status === status).length,
     }));
 
+    const kpis = buildKpis(kpiValues, filters.company === "Eicher", filteredRecords.some(row => row.fuelConsumedLitres !== null));
+    if (filters.company === "Scania" && filteredVehicles.length && filteredVehicles.every(v => v.status === "unknown")) {
+      kpis[1] = {label:"Running Vehicles", value:"-", subLabel:"Live status unavailable", tone:"neutral"};
+    }
+    if (daily) {
+      const totals = (field: "engineHours" | "idleHours") => {
+        const values = filteredRecords.flatMap(row => row[field] == null ? [] : [row[field]]);
+        return values.length ? formatNumber(values.reduce((a,b) => a+b, 0), 2) + " h" : "-";
+      };
+      kpis[1] = {label:"Machines reporting", value:formatNumber(filteredRecords.length), subLabel:"With daily readings", tone:"neutral"};
+      kpis[3] = {label:"Engine hours", value:totals("engineHours"), subLabel:"Selected days", tone:"neutral"};
+      kpis[4] = {label:"Idle hours", value:totals("idleHours"), subLabel:"Selected days", tone:"neutral"};
+    }
     return {
-      kpis: buildKpis(kpiValues, filters.company === "Eicher", filteredRecords.some((row) => row.fuelConsumedLitres !== null)),
+      liuGongDaily: daily,
+      hasDailyReadings: daily && filteredRecords.length > 0,
+      kpis,
       periodNotice: notice,
       fleetIdlingPercentage: cumulativeIdling(filteredRecords),
       productionFuelTrend: aggregateTrendByDate(filteredRecords),
@@ -174,19 +192,19 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       sitePerformance: withSiteNames(aggregateBySite(filteredRecords.filter((row) => row.assetCategory === "Truck")), siteNameMap).map((metric) => withModelEfficiency(metric, "Truck")),
       companyPerformance: aggregateByCompany(filteredRecords, filteredVehicles),
       modelPerformance: ["Truck", "HEMM"].flatMap((category) => {
-        const categoryVehicles = filteredVehicles
+        const categoryVehicles = filteredVehicles.filter(v => daily || v.company !== "LiuGong")
           .filter((vehicle) => vehicle.assetCategory === category)
           .map((vehicle) => category === "Truck" && vehicle.company === "Scania" && !vehicle.modelNumber?.trim()
             ? { ...vehicle, modelNumber: "500-XT" }
             : vehicle);
         const ids = new Set(categoryVehicles.map((vehicle) => vehicle.id));
-        return aggregateByModel(filteredRecords.filter((record) => ids.has(record.vehicleId)), categoryVehicles)
-          .map((metric) => withModelEfficiency(metric, category)).sort((a, b) => b.fuelConsumedLitres - a.fuelConsumedLitres).slice(0, 12);
+        return aggregateByModel(filteredRecords.filter(record => ids.has(record.vehicleId) && (!daily || Number.isFinite(record.rawMetrics.averageDiesel))), categoryVehicles)
+          .map((metric) => withModelEfficiency(metric, daily ? "HEMM" : category)).sort((a, b) => b.fuelConsumedLitres - a.fuelConsumedLitres).slice(0, 12);
       }),
       statusDistribution,
       categoryFuel: aggregateByCategory(filteredRecords, filteredVehicles),
       runningIdleTrend: aggregateRunningIdleTrend(filteredRecords),
-      ...dashboardRankings(performanceRows),
+      ...dashboardRankings(performanceRows.map(row => !daily && row.vehicle.company === "LiuGong" ? {...row, efficiency:null} : row)),
       criticalAlerts: alerts.filter((alert) => alert.severity === "critical").slice(0, 10),
       integrationHealth: [],
       eicherLiveLocations: filters.company === "Eicher"

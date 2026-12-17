@@ -22,6 +22,7 @@ async function main() {
   if (selected.length !== 28 || serials.size < 28 || !service.fleet.every(m=>serials.has(m.serialNumber))) throw Error("Incomplete reporting roster");
   console.log(JSON.stringify({sites:selected.reduce((counts,row)=>{counts[row.siteId]=(counts[row.siteId]||0)+1;return counts;},{})}));
   console.log(JSON.stringify({masterMatches:service.fleet.filter(m=>serials.has(m.serialNumber)).length}));
+  await verifyScania(settings,equipment,key,today).catch(() => console.warn("Scania verification unavailable"));
   const before = await service.report(from, today);
   const missing = service.fleet.filter((_,i) => before.rows[i].daysReported < 13);
   if (missing.length) {
@@ -50,3 +51,22 @@ async function main() {
   throw Error("LiuGong collection did not populate all configured machines. Check the timer execution.");
 }
 main().catch(() => { console.error("LiuGong production readings verification failed; no secrets logged."); process.exitCode = 1; });
+
+async function verifyScania(settings,equipment,key,today) {
+// Compare the Sasti Equipment Master to stored RFMS vehicles without logging identifiers.
+  for (const {name,value} of settings) if (name.startsWith("SCANIA_")) process.env[name] = value;
+  const {scaniaRoster} = require("../src/lib/scania/scaniaRoster");
+  const {getLiveScaniaSnapshot} = require("../src/lib/scania/scaniaSyncService");
+  const snapshot = await getLiveScaniaSnapshot({allowBootstrap:false});
+  const vins = new Set(snapshot.vehicles.map(v=>key(v.trackerId)));
+  const trucks = scaniaRoster(equipment,[...vins]).filter(row=>row.siteId==="site-wcl-sasti-ocm");
+  console.log(JSON.stringify({scaniaSasti:trucks.length, exact:trucks.filter(t=>vins.has(t.serial)).length,
+    connected:trucks.filter(t=>vins.has(t.vin)).length}));
+  const {generateScaniaStatusReport} = require("../src/lib/scania/scaniaStatusReport");
+  const date = new Date(Date.now() - (Date.now() < Date.parse(today+"T13:00:00+05:30") ? 86400000 : 0));
+  const day = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(date);
+  const report = await generateScaniaStatusReport({site:"Sasti OCM",shift:"A",exactPeriod:true,
+    startTime:day+"T05:00:00+05:30",stopTime:day+"T13:00:00+05:30"},{equipment});
+  console.log(JSON.stringify({scaniaShiftA:day,mapped:report.rows.length,measured:report.rows.filter(r=>r.distanceDrivenKm!=null).length,
+    over15:report.rows.filter(r=>r.distanceDrivenKm>15).length}));
+}
