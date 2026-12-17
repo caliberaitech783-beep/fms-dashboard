@@ -137,3 +137,14 @@ test("LiuGong daily totals match by serial without a live snapshot or invented d
   assert.equal(cumulativeIdling(rows),20);
   assert.equal(rows[0].rawMetrics.averageDiesel,17);
 });
+
+test("LiuGong shift reports keep distance and fuel without inventing missing efficiency",()=>{
+  const v = {id:"machine",vehicleNumber:"HP-01",trackerId:"M1",company:"LiuGong",assetCategory:"Truck"} as Vehicle;
+  const preview={oem:"LiuGong",period:{shift:"B"},rows:[{"Machine S/N":"M1","Intervals":1,"Fuel (L)":10,"Distance (km)":5,"km/L":0.5}]} as unknown as ReportPreview;
+  const [record]=reportTelemetry(preview,[v],[]);
+  assert.equal(record.distanceKm,5);
+  assert.equal(record.truckEfficiencyKmPerLitre,0.5);
+  assert.equal(record.shift,"B");
+  preview.rows[0]["km/L"]=null;
+  assert.equal(reportTelemetry(preview,[v],[])[0].truckEfficiencyKmPerLitre,null);
+});

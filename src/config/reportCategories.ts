@@ -232,7 +232,7 @@ export const reportCategories: ReportCategory[] = [
         ...exportableReport,
         id: "liugong",
         name: "LiuGong Report",
-        description: "Daily fuel, engine, working and idling totals for LiuGong trucks and excavators. Today may be incomplete.",
+        description: "Shift and daily fuel, distance, engine hours and idling for LiuGong trucks and excavators.",
         route: "/reports/oem/liugong",
         reportType: "LiuGong Report",
         categoryId: "oem",

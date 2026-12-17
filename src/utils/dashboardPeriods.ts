@@ -59,7 +59,7 @@ export function reportTelemetry(preview: ReportPreview, vehicles: Vehicle[], tem
   const scania = preview.oem === "Scania";
   if (scania) preview = prepareScaniaStandstill(preview);
   return preview.rows.flatMap((row, index) => {
-    if (daily && !(Number(row["Days reported"]) > 0)) return [];
+    if (daily && !(Number(row["Intervals"] ?? row["Days reported"]) > 0)) return [];
     const id = identifier(row[daily ? "Machine S/N" : scania ? "Registration number" : "Vehicles"]);
     const vehicle = vehicles.find((v) => (!daily && identifier(v.vehicleNumber) === id) || identifier(v.trackerId) === id);
     if (!id || !vehicle) return [];
@@ -76,14 +76,14 @@ export function reportTelemetry(preview: ReportPreview, vehicles: Vehicle[], tem
       runningPercentage: null, utilizationPercentage: null,
     };
     const fuel = number(row[daily ? "Fuel (L)" : scania ? "Consumption liquid fuel (litres)" : "Diesel engine on (l)"]);
-    const distance = daily ? null : number(row[scania ? "Distance driven (km)" : "Driving (km)"]);
+    const distance = daily ? number(row["Distance (km)"]) : number(row[scania ? "Distance driven (km)" : "Driving (km)"]);
     const engine = daily ? number(row["Engine hours"]) : hours(row[scania ? "Engine running time (h:m)" : "Total time (hh:mm)"]);
     const idle = daily ? number(row["Idle hours"]) : hours(row[scania ? "Idling (h:m)" : "Standstill (hh:mm)"]);
     return [{ ...base, id: `period-${base.id}-${preview.period!.start}-${index}`, timestamp: preview.period!.end, date: preview.period!.date,
-      shift: preview.period!.shift as FleetTelemetryRecord["shift"], fuelConsumedLitres: fuel, distanceKm: distance, engineHours: engine,
+      shift: (daily && !["A","B","C","ALL_DAY"].includes(preview.period!.shift) ? "UNKNOWN" : preview.period!.shift) as FleetTelemetryRecord["shift"], fuelConsumedLitres: fuel, distanceKm: distance, engineHours: engine,
       runningHours: engine, idleHours: idle, stoppedHours: null, offlineHours: null, availableHours: null,
       fuelFilledLitres: null, trips: null, productionM3: null,
-      truckEfficiencyKmPerLitre: fuel !== null && fuel > 0 && distance !== null ? distance / fuel : null,
+      truckEfficiencyKmPerLitre: daily ? number(row["km/L"]) : fuel !== null && fuel > 0 && distance !== null ? distance / fuel : null,
       hemmFuelRateLitrePerHour: daily && vehicle.assetCategory === "HEMM" ? number(row["Avg fuel (L/h)"]) : null,
       idlePercentage: number(row[daily ? "Idling (%)" : scania ? "Idling (% of engine running time)" : "Standstill (%)"]),
       rawMetrics: { periodData: true, ...(scania ? { adjustedIdling: number(row[ADJUSTED_IDLING]) } : {}), averageDiesel: number(row[daily ? "Avg fuel (L/h)" : scania ? "Consumption liquid fuel (litres/h)" : "Avg diesel (l/h)"]) },

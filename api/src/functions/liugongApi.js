@@ -3,6 +3,7 @@ const { subscribedFleet } = require("../lib/liugong/roster");
 const { app } = require("@azure/functions");
 require("../lib/loadLocalEnv").loadLocalEnv();
 const auth = require("../lib/authStore");
+const live = require("../lib/liugong/live");
 const service = require("../lib/liugong/service");
 const store = require("../lib/liugong/store");
 async function handler(request) {
@@ -20,18 +21,37 @@ async function handler(request) {
     if (!["Super Admin", "Management", "Fleet Manager"].includes(actor.role)) return { status: 403, headers };
     const from = request.query.get("from"), to = request.query.get("to");
     const fleet = subscribedFleet(await listEquipment());
-    const latest = from || to || !fleet.length ? null : await store.loadSnapshot(fleet[0].serialNumber);
-    const jsonBody = from || to ? await service.report(from, to, store, fleet) : { vehicles: service.vehicles(fleet),
+    const shift = request.query.get("shift");
+    if (shift) {
+      const ranges=live.windows(from,to,shift,request.query.get("start"),request.query.get("stop"));
+      return {status:200,headers,jsonBody:await live.report(ranges,fleet)};
+    }
+    const batches = from || to ? [] : await store.readLive(Date.now()-900000,Date.now());
+    const latest = batches.at(-1);
+    const status = new Map(latest?.rows.map(row=>[row.serial,row]) || []);
+    const vehicles = service.vehicles(fleet).map(vehicle=>{
+      const sample = status.get(vehicle.trackerId);
+      if (!sample?.rpm || Date.now()-sample.rpm[0]>900000) return vehicle;
+      const state = !sample.rpm[1] ? "stopped" : sample.speed?.[0]===sample.rpm[0] && sample.speed[1]===0 ? "idle" : "running";
+      return {...vehicle,status:state};
+    });
+    const jsonBody = from || to ? await service.report(from, to, store, fleet) : { vehicles,
       integration: { id: "liugong-nbi", company: "LiuGong", sourceType: "API",
-        status: latest && Date.now() - Date.parse(latest.fetchedAt) < 30 * 60000 ? "connected" : "delayed",
-        lastSyncAt: latest?.fetchedAt || null, nextSyncAt: null, recordsSyncedToday: 0,
-        errorMessage: latest ? "Daily totals; see each report row for coverage and last sync." : "Initial daily synchronization is pending." } };
+        status: latest && Date.now() - Date.parse(latest.at) < 30 * 60000 ? "connected" : "delayed",
+        lastSyncAt: latest?.at || null, nextSyncAt: null, recordsSyncedToday: latest?.rows.length || 0,
+        errorMessage: latest ? null : "Awaiting live readings." } };
     return { status: 200, headers, jsonBody };
   } catch (error) {
     return { status: error.statusCode || 502, headers, jsonBody: { message: "LiuGong data is unavailable. Check authentication and the selected date range." } };
   }
 }
 app.http("liugongFleet", { route: "integrations/liugong/vehicles", authLevel: "anonymous", methods: ["GET", "OPTIONS"], handler });
+app.timer("liugongLiveSync", {schedule:"0 */5 * * * *", runOnStartup:true, useMonitor:true,
+  handler:async (_timer,context)=>{
+    const counts=await live.collect();
+    context.log("LiuGong live collection",counts);
+  }
+});
 app.timer("liugongDailySync", { schedule: "0 */10 * * * *", runOnStartup: true,
   handler: async (_timer, context) => { try { context.log("LiuGong sync", await service.synchronize({fleet:subscribedFleet(await listEquipment())})); }
     catch { context.error("LiuGong synchronization failed; previous daily records retained."); } } });

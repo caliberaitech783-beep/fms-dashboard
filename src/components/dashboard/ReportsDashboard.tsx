@@ -161,11 +161,11 @@ export function ReportsDashboard({
     .find((report) => report.item.route === activeItem?.route);
   const canPreview = Boolean(activeItem && activeReport);
   const selectedReport = activeItem?.reportType ?? "Daily Fuel Consumption Report";
-  const needsDailyFilters = selectedReport === "LiuGong Report" && (filters.company !== "LiuGong" || filters.shift !== "All" || filters.timeFrom !== "00:00" || filters.timeTo !== "23:59");
+  const needsLiuGongOem = selectedReport === "LiuGong Report" && filters.company !== "LiuGong";
   useEffect(() => {
-    if (needsDailyFilters) onFiltersChange?.(liuGongDailyFilters(filters));
-  }, [needsDailyFilters, filters, onFiltersChange]);
-  const hasReportData = Boolean(preview?.rows.length && (preview.oem !== "LiuGong" || preview.rows.some(row => Number(row["Days reported"]) > 0)));
+    if (needsLiuGongOem) onFiltersChange?.({ ...filters, company: "LiuGong", modelNumber: "All" });
+  }, [needsLiuGongOem, filters, onFiltersChange]);
+  const hasReportData = Boolean(preview?.rows.length && (preview.oem !== "LiuGong" || preview.rows.some(row => Number(row["Intervals"] ?? row["Days reported"]) > 0)));
   const canExportReports = hasPermission(currentUser, "reports:export");
 
   useEffect(() => {
@@ -202,7 +202,7 @@ export function ReportsDashboard({
   }, [onTimingComplete]);
 
   useEffect(() => {
-    if (needsDailyFilters) return;
+    if (needsLiuGongOem) return;
     if (!canPreview) {
       setBusyReportType(null);
       setPreview(null);
@@ -255,7 +255,7 @@ export function ReportsDashboard({
       window.clearTimeout(poll);
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [canPreview, filters, previewRequestKey, refreshKey, selectedReport, needsDailyFilters]);
+  }, [canPreview, filters, previewRequestKey, refreshKey, selectedReport, needsLiuGongOem]);
 
   useEffect(() => {
     setExplorerState({
@@ -608,11 +608,11 @@ export function ReportsDashboard({
               {!preview.error && preview.notice && (
                 <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   {preview.notice}
-                  {preview.oem === "LiuGong" && preview.period && !hasReportData && <Button onClick={() => onFiltersChange?.(previousLiuGongDay(filters))}>View previous day</Button>}
+                  {preview.oem === "LiuGong" && preview.period?.shift === "ALL_DAY" && !hasReportData && <Button onClick={() => onFiltersChange?.(previousLiuGongDay(filters))}>View previous day</Button>}
                   {preview.oem === "LiuGong" && !preview.period && <Button onClick={() => onFiltersChange?.(liuGongDailyFilters(filters))}>Use daily totals | All Shifts</Button>}
                 </div>
               )}
-              {preview.oem === "LiuGong" && preview.period && <p className="text-sm text-coal-600">Daily report: {filters.dateFrom} to {filters.dateTo} | All Shifts | {preview.rows.length} machines</p>}
+              {preview.oem === "LiuGong" && preview.period && <p className="text-sm text-coal-600">{preview.period.shift === "ALL_DAY" ? "Daily totals" : preview.period.shift === "All" ? "All shifts" : preview.period.shift === "custom" ? "Custom period" : "Shift " + preview.period.shift} | {filters.dateFrom} to {filters.dateTo} | {new Set(preview.rows.map(row=>row["Machine S/N"])).size} machines</p>}
               {!preview.processing && <ReportPreviewTable
                 reportType={selectedReport}
                 columns={explorerColumns}

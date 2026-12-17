@@ -58,7 +58,7 @@ export const reportService = {
     options: { forceRefresh?: boolean; requestedAt?: Date } = {},
   ): Promise<ReportPreview> {
     if (reportType === "LiuGong Report") return fetchLiuGongReport(reportType, { ...filters, company: "LiuGong" });
-    if (filters.company === "LiuGong" && ["Driverwise Standstill Tracking", "Daily Fuel Consumption Report", "Fuel Consumption Report", "Idle Time Report", "Running Time Report", "Utilization Report", "Vehicle Efficiency Report"].includes(reportType)) return fetchLiuGongReport(reportType, filters);
+    if (filters.company === "LiuGong" && ["Shift-wise Fuel Report", "Driverwise Standstill Tracking", "Daily Fuel Consumption Report", "Fuel Consumption Report", "Idle Time Report", "Running Time Report", "Utilization Report", "Vehicle Efficiency Report"].includes(reportType)) return fetchLiuGongReport(reportType, filters);
     if (reportType === "Eicher Report") {
       return buildEicherReport(filters, options);
     }
