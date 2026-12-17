@@ -120,7 +120,26 @@ async function listSnapshotMetadata(options = {}) {
   return records.sort((left, right) => left.resource.localeCompare(right.resource));
 }
 
+// One atomic, timestamped fleet sample per five-minute slot. Daily data stays separate.
+const LIVE = "LIUGONG-LIVE";
+async function saveLive(rows, now = Date.now()) {
+  const client = await setup();
+  const rowKey = new Date(Math.floor(now / 300000) * 300000).toISOString();
+  await client.upsertEntity(addChunkedString({partitionKey:LIVE, rowKey,
+    fetchedAt:new Date(now).toISOString(), count:rows.length}, "samples", JSON.stringify(rows)), "Replace");
+}
+async function readLive(start, end) {
+  const client = await setup();
+  const from = new Date(start - 300000).toISOString(), to = new Date(end + 900000).toISOString();
+  const filter = "PartitionKey eq '" + LIVE + "' and RowKey ge '" + from + "' and RowKey le '" + to + "'";
+  const batches = [];
+  for await (const entity of client.listEntities({queryOptions:{filter}})) {
+    batches.push({at:entity.fetchedAt, rows:JSON.parse(readChunkedString(entity, "samples"))});
+  }
+  return batches;
+}
 module.exports = {
+  saveLive, readLive,
   PARTITION_KEY,
   listSnapshotMetadata,
   loadSnapshot,

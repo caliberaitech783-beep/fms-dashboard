@@ -174,9 +174,15 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
         const values = filteredRecords.flatMap(row => row[field] == null ? [] : [row[field]]);
         return values.length ? formatNumber(values.reduce((a,b) => a+b, 0), 2) + " h" : "-";
       };
-      kpis[1] = {label:"Machines reporting", value:formatNumber(filteredRecords.length), subLabel:"With daily readings", tone:"neutral"};
-      kpis[3] = {label:"Engine hours", value:totals("engineHours"), subLabel:"Selected days", tone:"neutral"};
-      kpis[4] = {label:"Idle hours", value:totals("idleHours"), subLabel:"Selected days", tone:"neutral"};
+      kpis[1] = {label:"Machines reporting", value:formatNumber(filteredRecords.length), subLabel:"With period readings", tone:"neutral"};
+      kpis[3] = {label:"Engine hours", value:totals("engineHours"), subLabel:"Selected period", tone:"neutral"};
+      kpis[4] = {label:"Idle hours", value:totals("idleHours"), subLabel:"Selected period", tone:"neutral"};
+    }
+    if (daily && filters.assetCategory === "Truck" && filters.shift !== "All") {
+      const pairs = filteredRecords.filter(r=>r.truckEfficiencyKmPerLitre!=null && r.distanceKm!=null && r.fuelConsumedLitres!=null && r.fuelConsumedLitres>0);
+      const litres = pairs.reduce((sum,r)=>sum+r.fuelConsumedLitres!,0);
+      const km = pairs.reduce((sum,r)=>sum+r.distanceKm!,0);
+      kpis[4] = {label:"Avg Truck Efficiency", value:formatEfficiency(litres ? km/litres : null,"km/L"), subLabel:"With distance and fuel",tone:"neutral"};
     }
     return {
       liuGongDaily: daily,

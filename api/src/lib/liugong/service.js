@@ -43,31 +43,54 @@ function summarize(rows) {
     idlePercent: complete(["idleHours", "engineHours"]) ? ratio(idleHours, engineHours, 100) : null };
 }
 let token, expires = 0;
-async function post(path, body, authenticated = true) {
+// Serialize daily and live requests, including login, within the timer host.
+let queue = Promise.resolve(), nextRequest = 0;
+function post(...args) {
+  const job = queue.then(async () => {
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, nextRequest - Date.now())));
+    nextRequest = Date.now() + 5300;
+    return send(...args);
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+async function send(path, body, authenticated = true) {
   const response = await fetch(`https://ilinkopenapi.liugong.com/service${path}`, {
-    method: "POST", signal: AbortSignal.timeout(15000),
+    method: "POST", signal: AbortSignal.timeout(30000),
     headers: { "Content-Type": "application/json", ...(authenticated ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
   const data = await response.json();
-  if (!response.ok || Number(data.code) !== 200) {
+  if (!response.ok || (Number(data.code) !== 200 && !Array.isArray(data.Fleet?.Equipment))) {
     if (response.status === 401 || Number(data.code) === 401) expires = 0;
     throw Object.assign(new Error("LiuGong request failed"), {code: Number(data.code) || response.status});
   }
   return data;
+}
+let login;
+async function authenticate(request) {
+  if (token && expires > Date.now()) return;
+  if (!login) login = (async () => {
+    const auth = await request("/auth/login", { accessKey: process.env.LIUGONG_ACCESS_KEY, accessSecret: process.env.LIUGONG_ACCESS_SECRET }, false);
+    token = typeof auth.data === "string" ? auth.data : auth.data?.access_token || auth.data?.token || auth.data?.accessToken || auth.token;
+    if (!token) throw new Error("LiuGong authentication returned no token.");
+    expires = Date.now() + 11 * 3600000;
+  })().finally(() => { login = null; });
+  await login;
+}
+async function liveEquipment() {
+  if (!process.env.LIUGONG_ACCESS_KEY || !process.env.LIUGONG_ACCESS_SECRET) throw Error("LiuGong is not configured");
+  await authenticate(post);
+  const data = await post("/open/v2/getAllDeviceRealTimeDataV3UpTwo", { deviceList: fleet.map(m => m.serialNumber) });
+  if (!Array.isArray(data.Fleet?.Equipment)) throw Error("Missing LiuGong live fleet");
+  return data.Fleet.Equipment;
 }
 async function synchronize(options = {}) {
   const storage = options.store || store, now = options.now || new Date();
   const request = options.request || post;
   const pause = options.pause || (() => new Promise(resolve => setTimeout(resolve, 5200)));
   if (!process.env.LIUGONG_ACCESS_KEY || !process.env.LIUGONG_ACCESS_SECRET) return { configured: false };
-  if (!token || expires < Date.now()) {
-    const auth = await request("/auth/login", { accessKey: process.env.LIUGONG_ACCESS_KEY, accessSecret: process.env.LIUGONG_ACCESS_SECRET }, false);
-    token = typeof auth.data === "string" ? auth.data : auth.data?.access_token || auth.data?.token || auth.data?.accessToken || auth.token;
-    if (!token) throw new Error("LiuGong authentication returned no token.");
-    expires = Date.now() + 11 * 3600000;
-    await pause();
-  }
+  await authenticate(request);
   // DailyData partitions by UTC date. Re-read the rolling fortnight even after bootstrap
   // so a prolonged outage or late OEM publication repairs itself.
   const startTime = Date.parse(day(new Date(now.getTime() - 13 * 86400000)) + "T00:00:00Z");
@@ -117,4 +140,4 @@ async function report(from, to, storage = store, selectedFleet = fleet) {
         lastSyncAt: snapshot?.fetchedAt || null }; }),
     notice: `${snapshots.some(s => s?.payload?.rows?.length) ? "" : "No saved readings yet. Backend daily synchronization is pending or failed. "}LiuGong daily totals only. Today may be incomplete. Missing days are not estimated; distance, km/L and driver data are unavailable. Historical coverage grows as daily data is collected.` };
 }
-module.exports = { fleet, vehicles, normalizeDaily, summarize, synchronize, report, rowsFrom };
+module.exports = { liveEquipment, fleet, vehicles, normalizeDaily, summarize, synchronize, report, rowsFrom };

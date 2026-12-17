@@ -51,7 +51,7 @@ export function ManagementDashboard({ overview, loading, filters, onFiltersChang
     { header: "Distance (km)", render: (row) => row.hasDistance === false ? "—" : formatNumber(row.distanceKm, 1), align: "right" },
     { header: daily ? "Fuel rate" : "Efficiency", render: (row) => formatEfficiency(row.efficiency, row.vehicle.company === "LiuGong" || row.vehicle.assetCategory !== "Truck" ? "L/hr" : "km/L"), align: "right" },
   ];
-  if (daily) vehicleColumns.splice(3, 1);
+  if (daily && filters.shift === "All") vehicleColumns.splice(3, 1);
   const idleColumns: DataTableColumn<VehiclePerformanceRow>[] = [
     ...vehicleColumns.slice(0, 3),
     { header: "Idle", render: (row) => row.vehicle.company === "LiuGong" && row.latestRecord?.idleHours == null ? "—" : formatHours(row.idleHours), align: "right" },
@@ -117,7 +117,7 @@ export function ManagementDashboard({ overview, loading, filters, onFiltersChang
             </BarChart>
           </ResponsiveContainer>}
         </Panel>
-        <Panel title="Cumulative Idling %" subtitle={daily ? "Weighted by engine hours" : "Weighted by engine hours · Scania uses adjusted idling"}>
+        <Panel title="Cumulative Idling %" subtitle={daily ? (filters.shift === "All" ? "Weighted by engine hours" : "Weighted by engine hours · Truck idling estimated") : "Weighted by engine hours · Scania uses adjusted idling"}>
           {overview.fleetIdlingPercentage == null ? placeholder :
           <ResponsiveContainer width="100%" height="100%">
             <BarChart margin={{ top: 22, right: 12, left: 0, bottom: 0 }} data={[{ name: "Selected fleet", idling: overview.fleetIdlingPercentage }]}>

@@ -22,6 +22,7 @@ async function main() {
   if (selected.length !== 28 || serials.size < 28 || !service.fleet.every(m=>serials.has(m.serialNumber))) throw Error("Incomplete reporting roster");
   console.log(JSON.stringify({sites:selected.reduce((counts,row)=>{counts[row.siteId]=(counts[row.siteId]||0)+1;return counts;},{})}));
   console.log(JSON.stringify({masterMatches:service.fleet.filter(m=>serials.has(m.serialNumber)).length}));
+  const liveCheck = verifyLive(store, selected).then(()=>true,()=>false);
   await verifyScania(settings,equipment,key,today).catch(() => console.warn("Scania verification unavailable"));
   const before = await service.report(from, today);
   const missing = service.fleet.filter((_,i) => before.rows[i].daysReported < 13);
@@ -43,6 +44,7 @@ async function main() {
         if (row.date >= from && row.date <= today && (row.fuelLitres !== null || row.engineHours !== null)) dailyCoverage[row.date] = (dailyCoverage[row.date] || 0) + 1;
       }
       console.log(JSON.stringify({ dailyCoverage, savedDays:report.rows.map(r=>r.daysReported) }));
+      if (!await liveCheck) throw Error("LiuGong live readings unavailable");
       console.log(JSON.stringify({ verified: true, daysReported: populated.reduce((sum, row) => sum + row.daysReported, 0), machinesWithFuel: populated.filter(row => row.fuelLitres !== null).length }));
       return;
     }
@@ -69,4 +71,25 @@ async function verifyScania(settings,equipment,key,today) {
     startTime:day+"T05:00:00+05:30",stopTime:day+"T13:00:00+05:30"},{equipment});
   console.log(JSON.stringify({scaniaShiftA:day,mapped:report.rows.length,measured:report.rows.filter(r=>r.distanceDrivenKm!=null).length,
     over15:report.rows.filter(r=>r.distanceDrivenKm>15).length}));
+}
+
+async function verifyLive(store,fleet) {
+  const live = require("../src/lib/liugong/live");
+  for (let i=0;i<30;i++) {
+    const now=Date.now();
+    const batches=await store.readLive(now-1200000,now);
+    const latest=batches.at(-1);
+    if (latest && now-Date.parse(latest.at)<420000 && batches.length>=2) {
+      const data=await live.report([[now-1800000,now]],fleet,store,now);
+      const measured=data.rows.filter(row=>row.intervals>0);
+      if (measured.length) {
+        console.log(JSON.stringify({liuGongLive:latest.at, prior:batches.at(-2).at,configured:fleet.length,
+          recent:latest.rows.length,measured:measured.length, fuel:measured.filter(r=>r.fuelLitres!=null).length,
+          distance:measured.filter(r=>r.distanceKm!=null).length, idle:measured.filter(r=>r.idlePercent!=null).length}));
+        return;
+      }
+    }
+    await new Promise(resolve=>setTimeout(resolve,15000));
+  }
+  throw Error("No successive live readings");
 }
