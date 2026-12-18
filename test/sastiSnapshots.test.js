@@ -9,7 +9,7 @@ test("basic readings fill only missing trucks and preserve missing analytics", a
   let saved, calls=0;
   const store={read:async()=>saved,write:async(k,value)=>{saved={value,savedAt:new Date().toISOString()}}};
   const client={fetchHistoricalVehicleStatuses:async o=>{
-    calls++; assert.equal(o.contentFilter,null);assert.equal(o.vin,"X");
+    calls++; assert.equal(o.contentFilter,"SNAPSHOT");assert.equal(o.vin,"X");
     return [last,first,{...last,vin:"Y"},{...last,createdDateTime:"2025-12-18T05:00Z",totalEngineHours:12}];
   }};
   const rows=[];
@@ -29,5 +29,23 @@ test("single, duplicate, invalid and reset readings never generate totals",async
     const notices=await recoverSnapshots({fetchHistoricalVehicleStatuses:async()=>events},vehicles,rows,period,{read:async()=>null,write:async()=>{}});
     assert.equal(rows.length,0);
     assert.match(notices[0],/one snapshot|inconsistent/);
+  }
+});
+
+test("snapshot fallback uses Volvo Vehicle API only on the configured Volvo origin", async()=>{
+  const {VolvoRfmsClient}=require("../src/lib/volvo/volvoRfmsClient");
+  for (const origin of ["https://api.volvotrucks.com","https://example.org"]) {
+    const client=new VolvoRfmsClient({baseUrl:origin+"/rfms",username:"test",password:"test"});
+    client.request=async(path,query,accept)=>{
+      assert.equal(query.contentFilter,"SNAPSHOT");
+      if(origin.includes("volvotrucks")){
+        assert.equal(path,origin+"/vehicle/vehiclestatuses");
+        assert.match(accept,/volvogroup/);
+      } else assert.equal(path,"vehiclestatuses");
+      return {moreDataAvailable:false,vehicleStatuses:[first,last]};
+    };
+    const rows=[];
+    await recoverSnapshots(client,vehicles,rows,period,{read:async()=>null,write:async()=>{}});
+    assert.equal(rows[0].drivingKm,16.62);
   }
 });
