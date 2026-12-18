@@ -20,7 +20,7 @@ async function recoverSnapshots(client, vehicles, rows, window, store = db) {
   const end = Math.min(Date.now(), Date.parse(window.shiftEnd));
   const notices = [];
   const measured = new Set(rows.map(r=>r.vin));
-  if (!(end > start)) return notices;
+  if (!(end > start)) return ['Snapshot window unavailable.'];
   for (const {trackerId:vin, vehicleNumber:door} of vehicles) {
     if (measured.has(vin)) continue;
     const key = ["volvo-basic",client.mode || "rfms",vin,start,end].join(":");
@@ -36,7 +36,7 @@ async function recoverSnapshots(client, vehicles, rows, window, store = db) {
         await store.write(key,points);
       }
     } catch (err) {
-      notices.push(door+" snapshot check delayed. Missing totals remain unavailable.");
+      notices.push(door+" snapshot check delayed (HTTP "+(Number(err.statusCode)||"unavailable")+"). Missing totals remain unavailable.");
       if (err.statusCode === 429) break;
       continue;
     }
