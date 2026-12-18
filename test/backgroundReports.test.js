@@ -6,6 +6,30 @@ const { summarize } = require("../src/lib/scania/storedReport");
 const { reportingEquipment } = require("../src/lib/liugong/roster");
 const { normalizeEquipment } = require("../src/lib/vehicles/equipmentMaster");
 const { selectEquipment } = require("../src/lib/vehicles/equipmentRoster");
+test("Volvo catalogue keeps its original timestamp on failure and verifies a successful refresh",async()=>{
+  const {refresh}=require("../src/lib/volvo/catalog");
+  let snapshot={value:[{vin:"OLD"}],savedAt:"2025-01-01T00:00:00Z"};
+  const storage={read:async()=>snapshot,save:async(_,value)=>{snapshot={value,savedAt:new Date().toISOString()};}};
+  await assert.rejects(refresh(storage,()=>({fetchAllVehicles:async()=>[]})));
+  assert.equal(snapshot.savedAt,"2025-01-01T00:00:00Z");
+  const result=await refresh(storage,()=>({fetchAllVehicles:async()=>[{VIN:"NEW"}]}));
+  assert.equal(result.updated,true);
+  assert.equal((await refresh(storage,()=>{throw Error("unexpected request");})).updated,false);
+});
+test("Scania retries page-limited periods in smaller windows",async()=>{
+  const {fetchWindow}=require("../src/lib/oem/background");
+  const result=await fetchWindow({getVehicleStatuses:async query=>{
+    const start=Date.parse(query.startTime);
+    if (Date.parse(query.stopTime)-start>HOUR/2) throw Object.assign(Error(),{kind:"page_limit"});
+    return {records:[start]};
+  }},0,HOUR);
+  assert.deepEqual(result,[0,HOUR/2]);
+});
+test("LiuGong separates absent, stale and current readings",()=>{
+  const {diagnostics}=require("../src/lib/liugong/live");
+  const data=["a","b"].map((pin,i)=>({EquipmentHeader:{pin},EngineSpeed:{dateTime:new Date(HOUR+i*HOUR).toISOString(),EngineSpeed:0}}));
+  assert.deepEqual(diagnostics(data,["A","B","C"].map(serialNumber=>({serialNumber})),2*HOUR).map(r=>r.reason),["stale","recent","absent"]);
+});
 test("Excel import preserves punctuation and door number formatting",async()=>{
   const book = new (require("exceljs").Workbook)();
   book.addWorksheet("Equipment").addRow(["HP-01","ABC","Sasti, OC"]);
@@ -18,13 +42,13 @@ test("Excel import preserves punctuation and door number formatting",async()=>{
 test("report reads saved hours and queues only gaps, never the next shift",async()=>{
   const jobs=[];
   const result=await history(0,2*HOUR,{
-    read:async key=>key==="scania-0"?{value:{end:HOUR,records:[1]}}:null,
+    read:async key=>key==="scania-0"?{value:{completePages:true,end:HOUR,records:[1]}}:null,
     enqueue:async (...args)=>jobs.push(args)
   });
   assert.equal(result.processing,true);
   assert.deepEqual(jobs,[["Scania",HOUR]]);
   assert.deepEqual(result.records,[1]);
-  const complete=await history(0,HOUR,{read:async()=>({value:{end:HOUR,records:[1]}})});
+  const complete=await history(0,HOUR,{read:async()=>({value:{completePages:true,end:HOUR,records:[1]}})});
   assert.equal(complete.processing,false);
   await assert.rejects(history(0,32*24*HOUR),/31 days/);
 });

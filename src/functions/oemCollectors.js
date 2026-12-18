@@ -13,13 +13,13 @@ app.timer("scaniaHistoryCollector", {
     const saved = await jobs.read("scania-"+current);
     if (!saved || now-saved.value.end>=270000) await jobs.enqueue("Scania",current);
     // Repair the preceding shift after restarts and close the previous hour.
-    if (!saved || new Date(now).getUTCMinutes()%15===0) {
-      for(let hour=current-HOUR;hour>=current-9*HOUR;hour-=HOUR) {
+    if (!saved?.value.completePages || new Date(now).getUTCMinutes()%15===0) {
+      for(let hour=current-HOUR;hour>=current-24*HOUR;hour-=HOUR) {
         const previous = await jobs.read("scania-"+hour);
-        if (!previous || previous.value.end<hour+HOUR) await jobs.enqueue("Scania",hour);
+        if (!previous?.value.completePages || previous.value.end<hour+HOUR) await jobs.enqueue("Scania",hour);
       }
     }
-    await jobs.drain("Scania",jobs.collectHour,3,context);
+    await jobs.drain("Scania",jobs.collectHour,6,context);
   }
 });
 

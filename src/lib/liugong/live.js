@@ -8,7 +8,7 @@ function normalize(equipment, now, fleet = service.fleet) {
   const allowed = new Set(fleet.map(m => m.serialNumber));
   const rows = [];
   for (const item of equipment) {
-    const serial = item.EquipmentHeader?.PIN;
+    const serial = serialOf(item);
     if (!allowed.has(serial)) continue;
     const row = {serial};
     for (const [name,field,property] of [
@@ -16,7 +16,7 @@ function normalize(equipment, now, fleet = service.fleet) {
       ["fuel","FuelConsumed","FuelConsumed"], ["km","DistanceOdometer","DistanceOdometer"],
       ["rpm","EngineSpeed","EngineSpeed"], ["speed","Speed","Speed"], ["lifts","LiftTimes","LiftTimes"]
     ]) {
-      const metric = item[field], time = Date.parse(metric?.datetime), value = metric?.[property];
+      const metric = item[field], time = Date.parse(metric?.datetime ?? metric?.dateTime), value = metric?.[property];
       if (!Number.isFinite(time) || time > now || now-time > 15*60000) continue;
       if (name === "fuel" && metric.fuelUnits && !/^lit(er|re)s?$/i.test(metric.fuelUnits)) continue;
       if (value != null && String(value).trim() && Number.isFinite(Number(value)) && Number(value)>=0)
@@ -27,13 +27,39 @@ function normalize(equipment, now, fleet = service.fleet) {
   return rows;
 }
 
+function serialOf(item) {
+  return String(item?.EquipmentHeader?.PIN || item?.EquipmentHeader?.pin || "").trim().toUpperCase();
+}
+function diagnostics(equipment, fleet, now) {
+  const recent = new Set(normalize(equipment,now,fleet).map(r=>r.serial));
+  return fleet.map(({serialNumber:serial})=>{
+    const entries = equipment.filter(item=>serialOf(item)===serial);
+    const times = entries.flatMap(item=>["CumulativeHours","CumulativeIdleHours","FuelConsumed",
+      "DistanceOdometer","EngineSpeed","Speed","LiftTimes"].map(k=>Date.parse(item[k]?.datetime ?? item[k]?.dateTime))).filter(Number.isFinite);
+    const last = times.length ? Math.max(...times) : null;
+    const reason = recent.has(serial) ? "recent" : !entries.length ? "absent" : !last ? "no timestamp"
+      : last>now ? "future timestamp" : now-last>900000 ? "stale" : "invalid measurement";
+    return {serial,reason,last:last ? new Date(last).toISOString() : null};
+  });
+}
+
 async function collect(fleet = service.fleet) {
   if (!fleet.length) return {requested:0, recent:0, returned:0};
-  const equipment = await service.liveEquipment();
+  const equipment = await service.liveEquipment(fleet);
+  const retry = new Set(diagnostics(equipment,fleet,Date.now()).filter(r=>r.reason!=="recent").map(r=>r.serial));
+  if (retry.size && retry.size < fleet.length) {
+    const subset = fleet.filter(row=>retry.has(row.serialNumber));
+    const second = await service.liveEquipment(subset).catch(()=>[]);
+    const recovered = new Set(normalize(second,Date.now(),subset).map(row=>row.serial));
+    for (const item of second) if (recovered.has(serialOf(item))) equipment.push(item);
+  }
   const now = Date.now(), rows = normalize(equipment, now, fleet);
+  const health = diagnostics(equipment,fleet,now);
+  await store.saveSnapshot("live-health",health,{recordCount:health.length});
+
   if (!rows.length) throw Error("No recent machine readings");
   await store.saveLive(rows, now);
-  return {requested:fleet.length, recent:rows.length, returned:equipment.length};
+  return {requested:fleet.length, recent:health.filter(r=>r.reason==="recent").length, returned:health.filter(r=>r.reason!=="absent").length};
 }
 
 function windows(from,to,shift,startTime,stopTime) {
@@ -144,4 +170,4 @@ async function report(ranges, fleet, storage=store, now=Date.now()) {
     })) : undefined,
     notice:"Five-minute readings within the selected period. Totals cover measured intervals only. Truck idling is estimated from engine RPM and zero speed. Driver identities are unavailable."};
 }
-module.exports={collect, normalize, windows, summarize, report};
+module.exports={diagnostics,collect, normalize, windows, summarize, report};

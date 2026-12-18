@@ -43,7 +43,7 @@ const {
 
 let cachedSnapshot = null;
 let pendingSnapshot = null;
-let cachedMasterVehicles = null;
+
 const { createVolvoReportCache } = require("../lib/volvo/volvoReportCache");
 const driverReportCache = createVolvoReportCache({
   liveTtlMs: Number(process.env.VOLVO_RFMS_DRIVER_REPORT_CACHE_MS || 300_000),
@@ -230,33 +230,20 @@ function liveVehicleToTelemetry(vehicle, liveVehicle, driverDetails = null) {
   };
 }
 
-async function loadMasterVehicles(client) {
-  const cacheMilliseconds = Number(process.env.VOLVO_VEHICLE_POLL_MS || 21_600_000);
-  if (cachedMasterVehicles && Date.now() - cachedMasterVehicles.cachedAt < cacheMilliseconds) {
-    return cachedMasterVehicles.value;
-  }
-  try {
-    const value = await client.fetchAllVehicles();
-    cachedMasterVehicles = { cachedAt: Date.now(), value };
-    return value;
-  } catch (error) {
-    if (cachedMasterVehicles?.value?.length) return cachedMasterVehicles.value;
-    throw error;
-  }
-}
-
 const oemDb = require("../lib/oem/background");
 async function savedDrivers() {
   const saved = await oemDb.read("volvo-drivers");
   return saved ? {...saved.value,byId:new Map(saved.value.byId)} : emptyDriverDirectory();
 }
-async function refreshDirectory() {
-  const saved = await oemDb.read("volvo-catalog");
-  if (!saved || Date.now()-Date.parse(saved.savedAt)>Number(process.env.VOLVO_VEHICLE_POLL_MS || 21600000)) {
-    const vehicles = await loadMasterVehicles(createVolvoClientFromEnv());
-    if (vehicles.length) await oemDb.save("volvo-catalog",vehicles);
+app.timer("volvoCatalogRefresh",{
+  schedule:"20 */5 * * * *",runOnStartup:true,useMonitor:true,
+  handler:async (_timer,context)=>{
+    if (!process.env.VOLVO_API_USERNAME && !process.env.VOLVO_CLIENT_ID && !process.env.VOLVO_RFMS_USERNAME) return;
+    const result = await require("../lib/volvo/catalog").refresh();
+    if (result.updated) cachedSnapshot = null;
+    context.log("Volvo catalogue",result);
   }
-}
+});
 async function loadSnapshot() {
   const equipment = await listEquipment();
   const revision = rosterRevision(equipment);
@@ -983,7 +970,6 @@ app.timer("volvoScheduledSync", {
     if (!configured) return;
     try {
       await synchronizeVolvo();
-      await refreshDirectory().catch(()=>context.warn("Volvo catalog refresh delayed"));
       await getLiveVolvoDriverDirectory().then(directory=>oemDb.save("volvo-drivers",
         {...directory,byId:[...directory.byId]})).catch(()=>context.warn("Volvo driver refresh delayed"));
       clearSnapshotCaches();
