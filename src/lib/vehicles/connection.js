@@ -44,4 +44,18 @@ async function collectConnections(rows) {
   ]);
   await db.save("last-readings",Object.fromEntries(times));
 }
-module.exports = {annotate,collectConnections};
+function withMachineHealth(rows,health,now=Date.now()) {
+  if (!health || !(now-Date.parse(health.fetchedAt)<900000)) return rows;
+  const bySerial = new Map(health.payload.map(item=>[key(item.serial),item]));
+  const resolved = new Map(require("../liugong/roster").reportingEquipment(rows).map(r=>[r.id,key(r.serialNumber)]));
+  return rows.map(row=>{
+    const entry = bySerial.get(resolved.get(row.id));
+    if (!entry) return row;
+    const connection = {"not listed":"Missing from OEM list",absent:"Missing from live feed",
+      stale:"Stale",recent:"Connected","invalid measurement":"Invalid reading",
+      "future timestamp":"Invalid time","no timestamp":"Missing time"}[entry.reason];
+    const lastReading = entry.last && Date.parse(entry.last)<=now ? entry.last : row.lastReading;
+    return {...row,connection:connection || row.connection,lastReading};
+  });
+}
+module.exports = {annotate,collectConnections,withMachineHealth};

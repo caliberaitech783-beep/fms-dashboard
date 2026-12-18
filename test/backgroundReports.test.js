@@ -71,3 +71,11 @@ test("Scania totals use only paired readings for efficiency and idle percentage"
   assert.equal(result.efficiencyKmPerLitre,0.5);
   assert.equal(result.idlePercentage,25);
 });
+
+test("device list gaps stay visible without converting daily totals to live readings",()=>{
+  const {withMachineHealth}=require("../src/lib/vehicles/connection");
+  const row = {id:"h",serialNumber:"LGIDW105JTN2D0237",equipment:"HP-30",connection:"No readings"};
+  const health = {fetchedAt:new Date().toISOString(),payload:[{serial:row.serialNumber,reason:"not listed"}]};
+  assert.equal(withMachineHealth([row],health)[0].connection,"Missing from OEM list");
+  assert.equal(withMachineHealth([row],health,Date.now()+HOUR)[0].connection,"No readings");
+});

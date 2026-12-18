@@ -46,8 +46,12 @@ async function handle(request, context) {
     if (request.method === "GET") {
       const { rows } = await currentRows();
       if (fleetView) return response(request,200,{rows:reportingEquipment(rows)});
-      const saved = await require("../lib/oem/background").read("last-readings").catch(()=>null);
-      return response(request,200,{rows:require("../lib/vehicles/connection").annotate(rows,saved?.value || {})});
+      const [saved,health] = await Promise.all([
+        require("../lib/oem/background").read("last-readings").catch(()=>null),
+        require("../lib/liugong/store").loadSnapshot("live-health").catch(()=>null)
+      ]);
+      const {annotate,withMachineHealth} = require("../lib/vehicles/connection");
+      return response(request,200,{rows:withMachineHealth(annotate(rows,saved?.value || {}),health)});
     }
     const body = await request.json().catch(() => null);
     if (body?.action === "previewWorkbook") {
