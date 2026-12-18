@@ -1,5 +1,5 @@
 const {eventVin,eventCreatedTime} = require("./vehicleStatusNormalizer");
-const snapshotVersion = 2;
+const snapshotVersion = 3;
 const db = require("./volvoBackgroundStore");
 
 function snapshotRows(events, vin, start, end) {
@@ -16,6 +16,15 @@ function snapshotRows(events, vin, start, end) {
 }
 
 const ist = t => new Date(t+19800000).toISOString().slice(0,19).replace("T"," ");
+function vehicleClient(client) {
+  if (client.mode !== "group-oauth" || new URL(client.statusesUrl).origin !== "https://api.volvotrucks.com") return client;
+  // The direct Volvo Vehicle service accepts the Volvo application credentials.
+  // Keep the dedicated vehicle request on the same vendor origin and shared gate.
+  const {VolvoRfmsClient} = require("./volvoRfmsClient");
+  return new VolvoRfmsClient({baseUrl:"https://api.volvotrucks.com/vehicle",
+    username:client.clientId,password:client.clientSecret,fetchFn:client.fetchFn,retries:0});
+}
+
 async function recoverSnapshots(client, vehicles, rows, window, store = db) {
   const start = Date.parse(window.shiftStart);
   const end = Math.min(Date.now(), Date.parse(window.shiftEnd));
@@ -31,9 +40,15 @@ async function recoverSnapshots(client, vehicles, rows, window, store = db) {
       if (saved && (Date.parse(saved.savedAt) >= end+3600000 || Date.now()-Date.parse(saved.savedAt)<300000)) {
         points = saved.value;
       } else {
-        const events = await client.fetchHistoricalVehicleStatuses({vin,contentFilter:"SNAPSHOT",useVolvoSnapshots:true,
-          startTime:new Date(start).toISOString(),stopTime:new Date(end).toISOString()});
+        const params = {vin,contentFilter:"SNAPSHOT",useVolvoSnapshots:true,
+          startTime:new Date(start).toISOString(),stopTime:new Date(end).toISOString()};
+        const events = await client.fetchHistoricalVehicleStatuses(params);
         points = snapshotRows(events,vin,start,end);
+        const direct = points.length < 2 ? vehicleClient(client) : client;
+        if (direct !== client) {
+          const extra = await direct.fetchHistoricalVehicleStatuses(params);
+          points = snapshotRows([...events,...extra],vin,start,end);
+        }
         await store.write(key,points);
       }
     } catch (err) {
