@@ -44,6 +44,7 @@ const MODEL_MAKE_MATRIX: ModelMakeMatrix = {
       model("PRIMA LX", ["PRIMALX"]),
       model("TATA SIGNA 2823"),
     ],
+    LiuGong: [model("LET600")],
     Propel: [
       model("PROPEL 470 HEV."),
     ],
@@ -127,6 +128,7 @@ const MODEL_MAKE_MATRIX: ModelMakeMatrix = {
       model("JCB455-4"),
     ],
     LiuGong: [
+      model("CLG 856 HE (EV)", ["CLG856HE"]),
       model("LIUGONG CLG836H"),
       model("LIUGONG CLG838TE"),
       model("LIUGONG CLG848H"),

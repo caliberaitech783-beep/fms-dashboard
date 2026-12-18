@@ -51,6 +51,7 @@ export interface Site {
 }
 
 export interface Vehicle {
+  electric?: boolean;
   equipmentSerial?: string;
   doorNumber?: string;
   id: string;
