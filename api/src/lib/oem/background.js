@@ -55,18 +55,28 @@ function hours(start,end) {
   return keys;
 }
 
+async function fetchWindow(client,start,end) {
+  try {
+    const response = await client.getVehicleStatuses({
+      latestOnly:false, startTime:new Date(start).toISOString(), stopTime:new Date(end).toISOString(), dateType:"created"
+    });
+    return response.records;
+  } catch (error) {
+    if (error.kind!=="page_limit" || end-start<=300000) throw error;
+    const middle = Math.floor((start+end)/2);
+    return [...await fetchWindow(client,start,middle),...await fetchWindow(client,middle,end)];
+  }
+}
 async function collectHour(hour) {
   const key = "scania-" + hour;
   const previous = await read(key);
   const end = Math.min(hour+HOUR, Date.now());
-  if (previous && previous.value.end >= end) return;
+  if (previous?.value.completePages && previous.value.end >= end) return;
   const { createScaniaClientFromEnv } = require("../scania/scaniaClient");
   const { eventVin,eventCreatedTime,eventReceivedTime,eventAccumulated } = require("../volvo/vehicleStatusNormalizer");
-  const response = await createScaniaClientFromEnv().getVehicleStatuses({
-    latestOnly:false, startTime:new Date(hour).toISOString(), stopTime:new Date(end).toISOString(), dateType:"created"
-  });
+  const incoming = await fetchWindow(createScaniaClientFromEnv(),hour,end);
   const records = new Map();
-  for (const row of [...(previous?.value.records || []), ...response.records]) {
+  for (const row of [...(previous?.value.records || []), ...incoming]) {
     const vin = eventVin(row), createdDateTime = eventCreatedTime(row) || eventReceivedTime(row);
     if (!vin || !createdDateTime) continue;
     const acc = eventAccumulated(row);
@@ -77,7 +87,7 @@ async function collectHour(hour) {
       accumulatedData:{durationWheelbasedSpeedZero:acc?.durationWheelbasedSpeedZero ?? acc?.DurationWheelbasedSpeedZero
         ?? acc?.durationWheelbaseSpeedZero ?? acc?.DurationWheelbaseSpeedZero}});
   }
-  await save(key,{end,records:[...records.values()]});
+  await save(key,{end,completePages:true,records:[...records.values()]});
 }
 
 async function history(start,end,store={read,enqueue}) {
@@ -86,7 +96,7 @@ async function history(start,end,store={read,enqueue}) {
   for(let i=0;i<keys.length;i+=8) {
     const batch = await Promise.all(keys.slice(i,i+8).map(async hour=>{
       const saved = await store.read("scania-"+hour);
-      if (!saved || saved.value.end <= start || saved.value.end < Math.min(end,hour+HOUR) &&
+      if (!saved || !saved.value.completePages || saved.value.end <= start || saved.value.end < Math.min(end,hour+HOUR) &&
           (end <= Date.now()-300000 || saved.value.end < end-300000 || hour+HOUR <= Date.now())) {
         processing = true;
         await store.enqueue("Scania",hour);
@@ -115,4 +125,4 @@ async function collectCase(period) {
   const result = await getCaseReport({...period,to,force:true});
   await save("case-"+JSON.stringify(period),result);
 }
-module.exports = {read,save,enqueue,drain,hours,history,collectHour,caseReport,collectCase,HOUR};
+module.exports = {fetchWindow,read,save,enqueue,drain,hours,history,collectHour,caseReport,collectCase,HOUR};

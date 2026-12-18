@@ -23,6 +23,8 @@ async function main() {
   if (!service.fleet.every(m=>serials.has(m.serialNumber) || excluded.some(r=>key(r.serialNumber)===m.serialNumber || key(r.equipment)===key(m.doorNumber)))) throw Error("Incomplete reporting roster");
   console.log(JSON.stringify({sites:selected.reduce((counts,row)=>{counts[row.siteId]=(counts[row.siteId]||0)+1;return counts;},{})}));
   console.log(JSON.stringify({masterMatches:service.fleet.filter(m=>serials.has(m.serialNumber)).length}));
+  const coverage = require("./verify-oem-coverage").verify(store,selected,equipment,settings)
+    .then(()=>true,error=>{console.warn("OEM audit delayed",Number(error.statusCode)||0);return false;});
   const liveCheck = !selected.length || verifyLive(store, selected).then(()=>true,()=>false);
   await verifyScania(settings,equipment,key,today).catch(() => console.warn("Scania verification unavailable"));
   const before = await service.report(from, today, store, selected);
@@ -45,6 +47,7 @@ async function main() {
         if (row.date >= from && row.date <= today && (row.fuelLitres !== null || row.engineHours !== null)) dailyCoverage[row.date] = (dailyCoverage[row.date] || 0) + 1;
       }
       console.log(JSON.stringify({ dailyCoverage, savedDays:report.rows.map(r=>r.daysReported) }));
+      await coverage;
       if (!await liveCheck) throw Error("LiuGong live readings unavailable");
       const db = require("../src/lib/oem/background");
       const counts = {};

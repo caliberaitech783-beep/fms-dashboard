@@ -692,6 +692,7 @@ class ScaniaClient {
           },
         );
       }
+      if (page+1 >= this.maxPages) throw new ScaniaApiError("Scania page limit reached before history was complete.",{kind:"page_limit",statusCode:502});
       pageUrl = continuationUrl(next, pageUrl);
       pageQuery = {};
     }
