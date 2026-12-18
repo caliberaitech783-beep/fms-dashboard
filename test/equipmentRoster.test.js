@@ -68,3 +68,24 @@ test('Sasti includes exactly the approved 19 even when three are absent from the
  assert.deepEqual(result.filter(r=>!r.oemCatalogAvailable).map(r=>r.CustomerVehicleName).sort(),[...missing].sort());
  assert.ok(result.filter(r=>!r.oemCatalogAvailable).every(r=>r.rawMetric===undefined));
 });
+
+test("Sasti VIN correction requires an unambiguous catalogue and keeps all master details",()=>{
+ const {guardImport,plan,corrections}=require("../src/lib/vehicles/sastiVolvoCorrection");
+ const doors=["V957","V604","V947","V502","V605","V948","V590","V500","V952","V956","V949","V946","V503","V950","V501","V603","V606","V945","V944"];
+ const rows=doors.map(door=>normalizeEquipment({equipment:door,location:"Sasti OC",oem:"Volvo",driver:"driver",
+   serialNumber:corrections.find(c=>c[0]===door)?.[1] || door,subscription:"Subscribed"}));
+ const catalog=doors.map(door=>({vin:corrections.find(c=>c[0]===door)?.[2] || door}));
+ const {changes,roster}=plan(rows,catalog);
+ assert.equal(changes.length,3);
+ assert.equal(roster.length,19);
+ for(const {before,after} of changes) {
+   assert.throws(()=>guardImport(before),/Outdated/);
+   guardImport(after);
+   assert.equal(after.id,normalizeEquipment(after).id);
+   assert.deepEqual({...after,id:before.id,serialNumber:before.serialNumber},before);
+ }
+ const saved=rows.map(row=>changes.find(c=>c.before===row)?.after || row);
+ assert.equal(plan(saved,catalog).changes.length,0);
+ assert.throws(()=>plan([...rows,{...changes[0].after,equipment:"other"}],catalog),/Conflicting/);
+ assert.throws(()=>plan(rows,catalog.filter(v=>v.vin!==changes[0].after.serialNumber)),/Ambiguous/);
+});

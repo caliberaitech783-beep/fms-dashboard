@@ -81,6 +81,7 @@ async function handle(request, context) {
       ? new Map((await currentRows()).rows.map(r=>[r.id,r.subscription])) : new Map();
     const rows = body.rows.map(input=>{
       const row = normalizeEquipment(input);
+      require("../lib/vehicles/sastiVolvoCorrection").guardImport(row);
       if (!input.subscription && previous.get(row.id)) row.subscription = previous.get(row.id);
       return row;
     });
