@@ -49,3 +49,14 @@ test("snapshot fallback uses Volvo Vehicle API only on the configured Volvo orig
     assert.equal(rows[0].drivingKm,16.62);
   }
 });
+
+test("use direct vehicle service for sparse group history on Volvo origin only",async()=>{
+  const client={mode:"group-oauth",statusesUrl:"https://api.volvotrucks.com/vehicle/vehiclestatuses",clientId:"test",clientSecret:"test",
+    fetchHistoricalVehicleStatuses:async()=>[],fetchFn:async url=>{
+      assert.equal(url.origin,"https://api.volvotrucks.com");
+      return Response.json({vehicleStatuses:[first,last],moreDataAvailable:false});
+    }};
+  const rows=[];
+  await recoverSnapshots(client,vehicles,rows,period,{read:async()=>null,write:async()=>{}});
+  assert.equal(rows[0].drivingKm,16.62);
+});

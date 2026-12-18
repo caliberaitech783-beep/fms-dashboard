@@ -15,13 +15,19 @@ async function migrate() {
   if (applied?.verified) {
     if (applied.snapshotsVerified || Date.now()>Date.parse("2026-12-30T00:00:00Z")) return;
     const date = "2026-12-18";
+    const master = await listEquipment();
+    const client = require("../src/lib/volvo/volvoRfmsClient").createVolvoClientFromEnv();
+    const vehicles = require("../src/lib/vehicles/equipmentRoster").importedRoster(master,"Volvo")
+      .filter(v=>v.siteId===site && ["V952","V957"].includes(key(v.vehicleNumber)));
+    console.log(JSON.stringify({sastiCheck:client.mode||"rfms",originMatches:new URL(client.statusesUrl||client.vehicleStatusUrl||client.baseUrl).origin==="https://api.volvotrucks.com",
+      machines:vehicles.map(v=>[v.vehicleNumber,key(v.vin).endsWith(key(v.vehicleNumber)==="V952"?"8902696":"8902867")])}));
     const query = new URLSearchParams({date,shift:"A",site,startTime:date+"T05:00:00+05:30",stopTime:date+"T10:00:00+05:30"});
     for (let i=0;i<28;i++) {
       const {report} = await requestReport(query);
       if (!report.processing) {
         const targets = report.rows.filter(r=>["V952","V957"].includes(key(r.Vehicles)));
         console.log(JSON.stringify({sastiRows:report.rows.length,measured:report.rows.filter(r=>r["Driving (km)"]!=null).length,
-          targets:targets.map(r=>[r.Vehicles,r["Driving (km)"],r["Diesel engine on (l)"]]),notice:report.notice}));
+          targets:targets.map(r=>[r.Vehicles,r["Driving (km)"]!=null]),single:report.notice.includes("only one snapshot"),partial:report.notice.includes("partial totals"),retry:report.snapshotRetry,period:report.period.start}));
         if (report.rows.length!==19 || targets.length!==2 || report.snapshotRetry ||
             targets.find(r=>key(r.Vehicles)==="V952")?.["Driving (km)"]==null)
           throw Error("Sasti report snapshot verification failed");
