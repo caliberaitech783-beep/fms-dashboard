@@ -34,6 +34,7 @@ export interface StatusDistribution {
 }
 
 export interface DashboardOverview {
+  details?: VehiclePerformanceRow[];
   liuGongDaily?: boolean;
   hasDailyReadings?: boolean;
   kpis: KpiMetric[];

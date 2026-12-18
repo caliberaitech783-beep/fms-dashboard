@@ -7,6 +7,7 @@ const REMOVED_REPORT_COLUMNS = new Set([
 
 function isRemovedReportColumn(column: string): boolean {
   const normalized = column.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (normalized === "chargedkwh") return false;
   return REMOVED_REPORT_COLUMNS.has(column)
     || /production|trips?|charges?|perm3|pertonne/.test(normalized);
 }

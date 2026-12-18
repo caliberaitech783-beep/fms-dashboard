@@ -30,7 +30,7 @@ import { masterCompany, siteFor } from "./equipmentRosterService";
 export const dashboardService = {
   async getOverview(filters: DashboardFilters, onProgress?: (overview: DashboardOverview) => void, signal?: AbortSignal): Promise<DashboardOverview> {
     const now = new Date();
-    const sources = filters.company === "All" ? fleetSources : [filters.company];
+    const sources = filters.company === "All" ? fleetSources.filter(name => name !== "Other" && (filters.fleetGroup !== "Trucks" || name !== "Case")) : [filters.company];
     // Start only reports for OEMs actually assigned to this site. Do not wait
     // for driver details, positions or the other live feeds to request them.
     const reports = new Map<string, ReturnType<typeof startDashboardPeriod>>();
@@ -154,7 +154,7 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
     });
     const kpiValues = aggregateDashboardKpis(filteredRecords, filteredVehicles, filters);
     const daily = filters.company === "LiuGong";
-    const truckRecords = filteredRecords.filter(record => record.assetCategory === "Truck" && record.company !== "LiuGong");
+    const truckRecords = filteredRecords.filter(record => record.assetCategory === "Truck" && record.distanceKm != null && record.fuelConsumedLitres != null && record.fuelConsumedLitres > 0);
     const fuel = truckRecords.reduce((sum, record) => sum + (record.fuelConsumedLitres ?? 0), 0);
     const distance = truckRecords.reduce((sum, record) => sum + (record.distanceKm ?? 0), 0);
     kpiValues.averageTruckEfficiency = fuel > 0 ? distance / fuel : null;
@@ -185,6 +185,7 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       kpis[4] = {label:"Avg Truck Efficiency", value:formatEfficiency(litres ? km/litres : null,"km/L"), subLabel:"With distance and fuel",tone:"neutral"};
     }
     return {
+      details: performanceRows,
       liuGongDaily: daily,
       hasDailyReadings: daily && filteredRecords.length > 0,
       kpis,

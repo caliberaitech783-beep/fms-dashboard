@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { RefreshCw, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Truck, Pickaxe, Zap, Forklift, Settings2, RefreshCw, RotateCcw, SlidersHorizontal } from "lucide-react";
 import type { DashboardFilters } from "../../types/fleet";
 import type { FilterOptions } from "../../hooks/useFleetFilters";
+import "./categories.css";
 import { SHIFT_OPTIONS } from "../../constants/shifts";
 import { Button } from "../ui/Button";
 import { TimePeriodPicker } from "./TimePeriodPicker";
@@ -11,6 +12,7 @@ import { applyFleetTimePeriod } from "../../utils/filterState";
 const regionOptions = ["WCL", "NCL"].map((value) => ({ value, label: value }));
 
 interface GlobalFiltersProps {
+  viewReports?: () => void;
   title: string;
   filters: DashboardFilters;
   options: FilterOptions;
@@ -21,7 +23,7 @@ interface GlobalFiltersProps {
 }
 
 export function GlobalFilters({
-  title,
+  title, viewReports,
   filters,
   options,
   setFilter,
@@ -31,6 +33,35 @@ export function GlobalFilters({
 }: GlobalFiltersProps) {
   const [open, setOpen] = useState(true);
   return (
+    <>
+    <section className="category-picker" aria-label="Equipment category">
+      <div className="category-tabs">
+        {([
+          ["Trucks", "Diesel fleet", Truck], ["Excavators", "Digging equipment", Pickaxe],
+          ["EV", "Trucks & payloaders", Zap], ["Payloaders", "Diesel loaders", Forklift],
+          ["Other equipment", "Graders & dozers", Settings2],
+        ] as const).map(([name, sub, Icon]) =>
+          <button key={name} aria-pressed={filters.fleetGroup === name} onClick={() => setFilter("fleetGroup", name)}>
+            <Icon size={23} /><span>{name}<small>{sub}</small></span>
+          </button>)}
+      </div>
+      <div className="category-oems">
+        {filters.fleetGroup === "EV" && <>
+          EV type
+          {(["All", "Truck", "HEMM"] as const).map((type,i) =>
+            <button key={type} aria-pressed={filters.assetCategory === type} onClick={() => setFilter("assetCategory", type)}>
+              {["All EVs","EV Trucks","EV Payloaders"][i]}
+            </button>)}
+        </>}
+        OEM
+        {[...(filters.fleetGroup === "EV" ? [] : ["All"]), ...options.companies].map(make =>
+          <button key={make} aria-pressed={filters.company === make} onClick={() => setFilter("company", make as DashboardFilters["company"])}>
+            {make === "All" ? "All OEMs" : make === "Case" ? "CASE" : make}
+          </button>)}
+        <button style={{marginLeft:"auto"}} aria-pressed={filters.fleetGroup === "All"} onClick={() => setFilter("fleetGroup","All")}>All fleet</button>
+        {viewReports && <button onClick={viewReports}>View reports →</button>}
+      </div>
+    </section>
     <aside aria-label="Fleet filters" className="filter-panel brand-band rounded-lg p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" aria-label={open ? "Collapse filters" : "Open filters"} aria-expanded={open}
@@ -62,13 +93,12 @@ export function GlobalFilters({
           <FilterSelect label="Shift" value={filters.shift} options={[{ value: "All", label: "All Shifts" }, ...SHIFT_OPTIONS.map((shift) => ({ value: shift.value, label: shift.label }))]} onChange={(value) => setFilter("shift", value as DashboardFilters["shift"])} />
           <FilterSelect label="Region" value={filters.region ?? "WCL"} options={regionOptions} onChange={(value) => setFilter("region", value as DashboardFilters["region"])} />
           <FilterSelect label="Site" value={filters.siteId} options={[{ value: "All", label: "All sites" }, ...options.sites.filter((site) => site.group === (filters.region ?? "WCL")).map(({ value, label }) => ({ value, label }))]} onChange={(value) => setFilter("siteId", value)} />
-          <FilterSelect label="Category" value={filters.assetCategory} options={withAll(options.categories).map((option) => ({ ...option, label: option.value === "HEMM" ? "Equipment" : option.label }))} onChange={(value) => setFilter("assetCategory", value as DashboardFilters["assetCategory"])} />
-          <FilterSelect label="OEM" value={filters.company} options={withAll(options.companies)} onChange={(value) => setFilter("company", value as DashboardFilters["company"])} />
           <FilterSelect label="Model" value={filters.modelNumber} options={withAll(options.models)} onChange={(value) => setFilter("modelNumber", value)} />
           <FilterSelect label="Types of work" value={filters.contractType} options={withAll(options.contracts, "All Work Types")} onChange={(value) => setFilter("contractType", value as DashboardFilters["contractType"])} />
         </div>
       )}
     </aside>
+    </>
   );
 }
 

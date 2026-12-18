@@ -4,7 +4,7 @@ import { getOperationalShiftPeriod } from "./shiftResolver.ts";
 type FleetTimePeriod = Pick<DashboardFilters, "dateFrom" | "dateTo" | "timeFrom" | "timeTo">;
 
 function withSelectedShiftPeriod(filters: DashboardFilters, shiftDate: string): DashboardFilters {
-  const period = getOperationalShiftPeriod(filters.siteId, shiftDate, filters.shift);
+  const period = getOperationalShiftPeriod(filters.siteId === "All" && filters.fleetGroup === "EV" ? "gauri" : filters.siteId, shiftDate, filters.shift);
   return period
     ? { ...filters, ...period, timePeriodMode: "schedule" }
     : filters.siteId === "All" ? { ...filters, dateFrom: shiftDate, dateTo: shiftDate, timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule" } : filters;
@@ -24,25 +24,34 @@ export function applyFleetFilterChange<K extends keyof DashboardFilters>(
 ): DashboardFilters {
   let next = { ...current, [key]: value };
 
-  if (key === "region") {
+  if (key === "fleetGroup") {
+    next.assetCategory = value === "Trucks" ? "Truck" : value === "EV" || value === "All" ? "All" : "HEMM";
+    next.company = value === "EV" ? "LiuGong" : "All";
+    next.assetType = "All";
+    next.modelNumber = "All";
+    next.contractType = "All";
+    next.siteId = "All";
+    next.vehicleNumber = "";
+    next.status = "All";
+  } else if (key === "region") {
     next.siteId = "All";
     next.modelNumber = "All";
   } else if (key === "siteId") {
     next.contractType = "All";
-    next.assetCategory = "All";
+    if (!current.fleetGroup) next.assetCategory = "All";
     next.assetType = "All";
     next.modelNumber = "All";
   } else if (key === "contractType") {
-    next.assetCategory = "All";
+    if (!current.fleetGroup) next.assetCategory = "All";
     next.assetType = "All";
-    next.company = "All";
+    if (current.fleetGroup !== "EV") next.company = "All";
     next.modelNumber = "All";
   } else if (key === "assetCategory") {
     next.assetType = "All";
-    next.company = "All";
+    if (current.fleetGroup !== "EV") next.company = "All";
     next.modelNumber = "All";
   } else if (key === "assetType") {
-    next.company = "All";
+    if (current.fleetGroup !== "EV") next.company = "All";
     next.modelNumber = "All";
   } else if (key === "company") {
     next.modelNumber = "All";
@@ -55,7 +64,7 @@ export function applyFleetFilterChange<K extends keyof DashboardFilters>(
       ? current.dateFrom
       : current.dateTo;
     next = withSelectedShiftPeriod(next, shiftDate);
-  } else if (key === "siteId" && ["A", "B", "C"].includes(next.shift)) {
+  } else if ((key === "siteId" || (key === "fleetGroup" && current.timePeriodMode !== "custom")) && ["A", "B", "C"].includes(next.shift)) {
     next = withSelectedShiftPeriod(next, current.dateFrom);
   }
 

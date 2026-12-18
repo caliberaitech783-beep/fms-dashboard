@@ -12,6 +12,7 @@ export function rosterCategory(vehicle: Vehicle, category: string): Vehicle["ass
   // Broad equipment-master groups must not override the truck telematics feed.
   if ((vehicle.source === "VOLVO_RFMS_LIVE" || vehicle.source === "SCANIA_RFMS_LIVE")
     && vehicle.assetCategory === "Truck") return "Truck";
+  if (vehicle.source === "CASE_EQUIPMENT_LIVE" && !category) return "HEMM";
   if (/truck|tipper|haul/i.test(category)) return "Truck";
   return category ? "HEMM" : vehicle.assetCategory;
 }
@@ -30,10 +31,19 @@ function isEicherLocationView(vehicleOrRecord: Pick<Vehicle, "company" | "source
     && vehicleOrRecord.source === "EICHER_VECV_LIVE";
 }
 
+export function vehicleGroup(v: Vehicle): DashboardFilters["fleetGroup"] {
+  if (v.electric) return "EV";
+  if (v.assetType === "Loader") return "Payloaders";
+  if (v.assetType === "Excavator") return "Excavators";
+  return v.assetCategory === "Truck" ? "Trucks" : "Other equipment";
+}
+
 export function filterVehicles(vehicles: Vehicle[], filters: DashboardFilters): Vehicle[] {
   const vehicleSearch = filters.vehicleNumber.trim().toLowerCase();
 
   return vehicles.filter((vehicle) => {
+    if (filters.fleetGroup && (!isLiveOemSource(vehicle.source) ||
+      (filters.fleetGroup !== "All" && vehicleGroup(vehicle) !== filters.fleetGroup))) return false;
     const eicherLocationView = isEicherLocationView(vehicle, filters);
     if (filters.region && !vehicle.siteId?.toLowerCase().includes(`-${filters.region.toLowerCase()}-`)) return false;
     if (!isAll(filters.siteId) && vehicle.siteId !== filters.siteId) return false;

@@ -161,10 +161,25 @@ export function ReportsDashboard({
     .find((report) => report.item.route === activeItem?.route);
   const canPreview = Boolean(activeItem && activeReport);
   const selectedReport = activeItem?.reportType ?? "Daily Fuel Consumption Report";
-  const needsLiuGongOem = selectedReport === "LiuGong Report" && filters.company !== "LiuGong";
+  const group = filters.fleetGroup ?? "All";
+  const oem = selectedReport === "LiuGong Report" ? "LiuGong" : selectedReport === "CASE Report" ? "Case" : selectedReport === "Eicher Report" ? "Eicher" : null;
+  const incompatible = oem && group !== "All" && (oem === "Case" ? group !== "Other equipment" :
+    oem === "Eicher" ? group !== "Trucks" : group === "Other equipment" || group === "Payloaders");
+  const needsOem = Boolean(oem && (filters.company !== oem || incompatible));
   useEffect(() => {
-    if (needsLiuGongOem) onFiltersChange?.({ ...filters, company: "LiuGong", modelNumber: "All" });
-  }, [needsLiuGongOem, filters, onFiltersChange]);
+    if (needsOem && oem) onFiltersChange?.({ ...filters, company:oem, modelNumber:"All",
+      ...(incompatible ? {fleetGroup:oem === "Case" ? "Other equipment" : "Trucks",assetCategory:oem === "Case" ? "HEMM" : "Truck",siteId:"All"} : {}) });
+  }, [needsOem, oem, incompatible, filters, onFiltersChange]);
+  const shortcuts = group === "EV" ? ["liugong","shift-wise-fuel"] :
+    group === "Excavators" ? ["utilization","running-time","idle-time"] :
+    group === "Payloaders" ? ["utilization"] : group === "Other equipment" ? ["case"] :
+    filters.company === "Eicher" ? ["eicher","tracker-health"] :
+    ["driver-standstill","fuel-summary","shift-wise-fuel","vehicle-efficiency",...(filters.company === "LiuGong" ? ["liugong"] : [])];
+  const titleFor = (id:string, label:string) => group === "EV" && id === "liugong" ? "EV energy & charging" :
+    group === "EV" && id === "shift-wise-fuel" ? "Shift-wise EV energy" :
+    group === "Payloaders" && id === "utilization" ? "Payloader inventory" :
+    group === "Excavators" && id === "utilization" ? "Excavator overview" : label;
+  const reportTitle = activeItem && titleFor(activeItem.id,activeItem.name);
   const hasReportData = Boolean(preview?.rows.length && (preview.oem !== "LiuGong" || preview.rows.some(row => Number(row["Intervals"] ?? row["Days reported"]) > 0)));
   const canExportReports = hasPermission(currentUser, "reports:export");
 
@@ -202,7 +217,7 @@ export function ReportsDashboard({
   }, [onTimingComplete]);
 
   useEffect(() => {
-    if (needsLiuGongOem) return;
+    if (needsOem) return;
     if (!canPreview) {
       setBusyReportType(null);
       setPreview(null);
@@ -255,7 +270,7 @@ export function ReportsDashboard({
       window.clearTimeout(poll);
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [canPreview, filters, previewRequestKey, refreshKey, selectedReport, needsLiuGongOem]);
+  }, [canPreview, filters, previewRequestKey, refreshKey, selectedReport, needsOem]);
 
   useEffect(() => {
     setExplorerState({
@@ -285,10 +300,10 @@ export function ReportsDashboard({
   }, [downloadState?.status]);
 
   const explorerColumns = useMemo(() => (
-    selectedReport === "Driverwise Standstill Tracking" && preview?.period
+    selectedReport === "Driverwise Standstill Tracking" && preview?.period && preview.oem !== "LiuGong"
       ? driverStandstillColumns(preview).filter((column) => preview?.columns.includes(column))
       : visibleReportColumns(preview?.columns ?? [])
-  ), [preview?.columns, preview?.period, selectedReport]);
+  ), [preview?.columns, preview?.period, preview?.oem, selectedReport]);
 
   useEffect(() => {
     if (previewLoading || explorerColumns.length === 0) {
@@ -373,11 +388,12 @@ export function ReportsDashboard({
     const startedAt = performance.now();
     const exploredPreview: ReportPreview = {
       ...preview,
-      oem: filters.company,
+      displayTitle: reportTitle !== activeItem?.name ? reportTitle : undefined,
+      oem: preview.oem || filters.company,
       columns: explorerColumns,
       rows: exploredRows,
     };
-    const csvFileName = makeCsvFileName(selectedReport, filters.siteId, filters.shift, filters.dateTo);
+    const csvFileName = makeCsvFileName(selectedReport, filters.siteId, filters.shift, filters.dateTo).replace(/^shift_wise_fuel_report/i, group === "EV" ? "shift_wise_ev_energy" : "shift_wise_fuel_report");
     setDownloadState({
       open: true,
       status: "running",
@@ -478,6 +494,13 @@ export function ReportsDashboard({
   if (currentPath === "/reports") {
     pageContent = (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="col-span-full flex flex-wrap items-center gap-3 rounded-xl border border-coal-200 bg-white p-4">
+          <strong>{group === "All" ? "Fleet" : group} reports</strong>
+          {shortcuts.map(id=>{
+            const report = visibleCategoryViews.flatMap(entry=>entry.reports).find(r=>r.item.id === id);
+            return report && <Button key={id} onClick={()=>openReport(report)}>{titleFor(id,report.item.name)}</Button>;
+          })}
+        </div>
         {visibleCategoryViews.map(({ category, reports: categoryReports }) => (
           <ReportCategoryCard
             key={category.id}
@@ -522,10 +545,10 @@ export function ReportsDashboard({
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold text-coal-950">{activeItem.name}</h1>
+                <h1 className="text-2xl font-semibold text-coal-950">{reportTitle}</h1>
                 <ReportStatusBadge status={previewLoading || preview?.processing ? "processing" : preview?.error ? "failed" : hasReportData ? "ready" : "not_generated"} />
               </div>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-coal-600">{activeItem.description}</p>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-coal-600">{reportTitle !== activeItem.name ? "Equipment Master selection and available OEM measurements." : activeItem.description}</p>
             </div>
             <Button
               icon={<ArrowLeft aria-hidden="true" className="h-4 w-4" />}
@@ -537,7 +560,7 @@ export function ReportsDashboard({
         </div>
 
         <Panel
-          title={selectedReport}
+          title={reportTitle !== activeItem.name ? reportTitle : selectedReport}
           subtitle={previewLoading ? `Loading report · ${formatElapsedSeconds(elapsedMs)} elapsed` : preview ? `Preview generated ${formatDateTime(preview.generatedAt)}` : "Generating preview"}
           actions={
             <div className="flex flex-wrap items-end gap-2">

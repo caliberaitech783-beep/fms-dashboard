@@ -1,0 +1,21 @@
+.category-picker { color:#222441; flex:none; }
+.category-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+.category-picker button { display:flex; align-items:center; gap:12px; background:white; border:1px solid #d8def0; border-radius:10px; padding:10px 16px; text-align:left; font-weight:700; }
+.category-tabs svg { color:#6b36bd; flex:none; }
+.category-tabs small { display:block; color:#666982; font-weight:400; font-size:12px; }
+.category-picker button:hover,.category-picker button[aria-pressed=true] { background:#f1ebff; color:#56299e; border-color:#7644c6; }
+.category-tabs button[aria-pressed=true] { box-shadow:inset 0 -3px #713ac4; }
+.category-oems { background:white; margin-top:7px; border:1px solid #d8def0; border-radius:10px; display:flex; gap:7px; padding:7px 12px; align-items:center; flex-wrap:wrap; font-size:13px; font-weight:700; }
+.category-oems button { padding:5px 14px; border-radius:22px; }
+.category-oems button[aria-pressed=true] { color:white; background:#6233ac; }
+@media(min-width:1024px) {
+.fms-theme .filter-panel .fleet-fields { grid-template-columns:1.45fr .8fr .8fr 1.4fr 1fr 1fr; }
+.management-page .portal-section { overflow:auto; }
+.management-page .portal-section .management-board { min-height:540px; }
+}
+@media(max-width:850px) {
+.category-tabs { display:flex; overflow:auto; }
+.category-tabs button { white-space:nowrap; font-size:14px; padding:7px; gap:5px; }
+.category-tabs small { display:none; }
+.category-oems button { padding:5px 9px; }
+}

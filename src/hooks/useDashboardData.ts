@@ -1,3 +1,5 @@
+import type { ReportPreview } from "../types/reports";
+import { equipmentView } from "../services/categoryReport";
 import { useEffect, useRef, useState } from "react";
 import type { DashboardOverview } from "../types/dashboard";
 import type { Alert, DashboardFilters, IntegrationSource, Report, WhatsAppDeliveryLog, WhatsAppReportSchedule } from "../types/fleet";
@@ -11,6 +13,7 @@ import { reportService } from "../services/reportService";
 import { whatsappReportService } from "../services/whatsappReportService";
 
 export interface DashboardDataState {
+  category?: ReportPreview;
   ceFleet?: CeFleet;
   overview: DashboardOverview | null;
   fleetRows: FleetVehicleRow[];
@@ -44,7 +47,7 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
 
     const changed = previousFilters.current !== filters;
     previousFilters.current = filters;
-    setState((current) => ({ ...current, overview: changed ? null : current.overview, loading: true, error: null }));
+    setState((current) => ({ ...current, category: undefined, overview: changed ? null : current.overview, loading: true, error: null }));
 
     const update = (patch: Partial<DashboardDataState>) => {
       if (mounted) setState((current) => ({ ...current, ...patch }));
@@ -55,6 +58,10 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
           if (useCe) {
             const ceFleet = await loadCeFleet();
             update({ ceFleet, error: null });
+            break;
+          }
+          if (equipmentView(filters)) {
+            update({category: await reportService.getReportPreview("Utilization Report",filters)});
             break;
           }
           update({ overview: await dashboardService.getOverview(filters, (overview) => {

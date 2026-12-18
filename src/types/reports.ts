@@ -42,6 +42,7 @@ export const reportTypes: ReportType[] = [
 ];
 
 export interface ReportPreview {
+  displayTitle?: string;
   reportType: ReportType;
   generatedAt: string;
   rows: Record<string, string | number | null>[];

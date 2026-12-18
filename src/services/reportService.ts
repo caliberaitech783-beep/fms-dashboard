@@ -1,3 +1,4 @@
+import { categoryReport, equipmentView } from "./categoryReport";
 import { applyEquipmentMaster } from "./equipmentRosterService";
 import { filterVehicles } from "../utils/filters";
 import { buildTabularPdf, type TabularPdfContext } from "../utils/tabularPdf";
@@ -57,6 +58,13 @@ export const reportService = {
     filters: DashboardFilters,
     options: { forceRefresh?: boolean; requestedAt?: Date } = {},
   ): Promise<ReportPreview> {
+    if (equipmentView(filters) && ["Daily Fuel Consumption Report", "Fuel Consumption Report", "Vehicle Efficiency Report", "Idle Time Report", "Running Time Report", "Utilization Report", "Shift-wise Fuel Report", "Driverwise Standstill Tracking"].includes(reportType)) {
+      if (reportType === "Driverwise Standstill Tracking" || (reportType === "Shift-wise Fuel Report" && filters.fleetGroup !== "EV" && filters.company !== "LiuGong")) {
+        return {reportType,columns:[],rows:[],generatedAt:new Date().toISOString(),notice:"This report requires a supported truck or shift feed. Open Reports for the selected equipment summary."};
+      }
+      if (filters.fleetGroup === "Other equipment") return { ...await buildCaseReport(filters, options), reportType };
+      return categoryReport(reportType, filters);
+    }
     if (reportType === "LiuGong Report") return fetchLiuGongReport(reportType, { ...filters, company: "LiuGong" });
     if (filters.company === "LiuGong" && ["Shift-wise Fuel Report", "Driverwise Standstill Tracking", "Daily Fuel Consumption Report", "Fuel Consumption Report", "Idle Time Report", "Running Time Report", "Utilization Report", "Vehicle Efficiency Report"].includes(reportType)) return fetchLiuGongReport(reportType, filters);
     if (reportType === "Eicher Report") {
@@ -71,6 +79,9 @@ export const reportService = {
       return buildShiftWiseFuelReport(filters, options);
     }
 
+    if (reportType === "Driverwise Standstill Tracking" && filters.company !== "Scania" && filters.company !== "Volvo") {
+      return {reportType,columns:[],rows:[],generatedAt:new Date().toISOString(),notice:"Select Volvo, Scania or LiuGong for its standstill report."};
+    }
     if (reportType === "Driverwise Standstill Tracking") {
       const fetchReport = filters.company === "Scania" ? fetchScaniaDriverStandstillReport : fetchVolvoDriverStandstillReport;
       const allShifts = filters.shift === "All";
@@ -114,7 +125,7 @@ export const reportService = {
 
     const data = await getFilteredPortalData(filters);
     const { sites, vehicles, filteredVehicles } = data;
-    const periodData = ["Fuel Consumption Report", "Daily Fuel Consumption Report"].includes(reportType)
+    const periodData = ["Fuel Consumption Report", "Daily Fuel Consumption Report", "Running Time Report", "Idle Time Report", "Vehicle Efficiency Report", "Utilization Report"].includes(reportType)
       ? await dashboardPeriodRecords(filters, filteredVehicles, data.records, data.filteredRecords)
       : { records: data.filteredRecords, notice: "" };
     if (!periodData.records.length && periodData.notice) return {
@@ -219,7 +230,7 @@ export const reportService = {
   },
 
   async prefetchReportPreview(reportType: ReportType, filters: DashboardFilters) {
-    if (filters.company === "LiuGong") return;
+    if (equipmentView(filters) || !["Volvo","Scania"].includes(filters.company)) return;
     if (reportType === "Driverwise Standstill Tracking") {
       if (filters.company === "Scania") {
         await fetchScaniaDriverStandstillReport(filters);
