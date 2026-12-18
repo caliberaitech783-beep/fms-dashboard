@@ -55,11 +55,18 @@ async function collect(fleet = service.fleet) {
   }
   const now = Date.now(), rows = normalize(equipment, now, fleet);
   const health = diagnostics(equipment,fleet,now);
+  if (health.some(r=>r.reason==="absent")) {
+    const devices = await service.deviceList().catch(()=>[]);
+    if (devices.length) {
+      const known = new Set(devices.map(d=>String(d.serialNumber || "").trim().toUpperCase()));
+      for(const row of health) if(row.reason==="absent" && !known.has(row.serial)) row.reason="not listed";
+    }
+  }
   await store.saveSnapshot("live-health",health,{recordCount:health.length});
 
   if (!rows.length) throw Error("No recent machine readings");
   await store.saveLive(rows, now);
-  return {requested:fleet.length, recent:health.filter(r=>r.reason==="recent").length, returned:health.filter(r=>r.reason!=="absent").length};
+  return {requested:fleet.length, recent:health.filter(r=>r.reason==="recent").length, returned:health.filter(r=>!["absent","not listed"].includes(r.reason)).length};
 }
 
 function windows(from,to,shift,startTime,stopTime) {

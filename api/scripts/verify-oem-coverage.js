@@ -45,7 +45,7 @@ async function verify(store,fleet,equipment,settings) {
       if (catalog) {
         const roster=volvoRoster(catalog.value,equipment).filter(v=>v.importedVehicleMaster.siteId==="site-wcl-sasti-ocm");
         console.log(JSON.stringify({catalogVerified:catalog.savedAt,vehicles:new Set(catalog.value.map(v=>key(v.vin||v.VIN||v.Vin))).size,
-          sasti:roster.length,matched:roster.filter(v=>v.oemCatalogAvailable).length}));
+          sasti:roster.length,matched:roster.filter(v=>v.oemCatalogAvailable).length,unmatched:roster.filter(v=>!v.oemCatalogAvailable).map(v=>v.CustomerVehicleName)}));
       }
     }
     const pending = [...hours];
@@ -62,6 +62,10 @@ async function verify(store,fleet,equipment,settings) {
     await wait(20000);
   }
   await checkMachines(store,fleet);
+  const table = await require("../src/lib/vehicles/equipmentMasterStore").getTable();
+  let pendingJobs=0;
+  for await (const job of table.listEntities({queryOptions:{filter:"PartitionKey eq 'PENDING-Scania'"}})) if (Number(job.args)<current) pendingJobs++;
+  console.log(JSON.stringify({pendingJobs}));
   const report=await storedReport(input);
   console.log(JSON.stringify({historyVerified:!hours.size,queued:report.processing||false,
     sastiMeasured:report.rows?.filter(r=>r.distanceDrivenKm!=null).length,over15:report.rows?.filter(r=>r.distanceDrivenKm>15).length}));
