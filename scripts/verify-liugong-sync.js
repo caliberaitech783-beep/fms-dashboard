@@ -19,13 +19,14 @@ async function main() {
   const roster = require("../src/lib/liugong/roster").subscribedFleet(equipment);
   const serials = new Set(roster.map(row => key(row.serialNumber)));
   const selected = roster.filter(row => service.fleet.some(m=>m.serialNumber === row.serialNumber));
-  if (selected.length !== 28 || serials.size < 28 || !service.fleet.every(m=>serials.has(m.serialNumber))) throw Error("Incomplete reporting roster");
+  const excluded = equipment.filter(r=>r.subscription==="Not subscribed");
+  if (!service.fleet.every(m=>serials.has(m.serialNumber) || excluded.some(r=>key(r.serialNumber)===m.serialNumber || key(r.equipment)===key(m.doorNumber)))) throw Error("Incomplete reporting roster");
   console.log(JSON.stringify({sites:selected.reduce((counts,row)=>{counts[row.siteId]=(counts[row.siteId]||0)+1;return counts;},{})}));
   console.log(JSON.stringify({masterMatches:service.fleet.filter(m=>serials.has(m.serialNumber)).length}));
-  const liveCheck = verifyLive(store, selected).then(()=>true,()=>false);
+  const liveCheck = !selected.length || verifyLive(store, selected).then(()=>true,()=>false);
   await verifyScania(settings,equipment,key,today).catch(() => console.warn("Scania verification unavailable"));
-  const before = await service.report(from, today);
-  const missing = service.fleet.filter((_,i) => before.rows[i].daysReported < 13);
+  const before = await service.report(from, today, store, selected);
+  const missing = selected.filter((_,i) => before.rows[i].daysReported < 13);
   if (missing.length) {
     for (const {name,value} of settings) {
       if (["LIUGONG_ACCESS_KEY","LIUGONG_ACCESS_SECRET"].includes(name)) process.env[name] = value;
@@ -37,7 +38,7 @@ async function main() {
     const report = await service.report(from, today, store, selected);
     const populated = report.rows.filter(row => row.daysReported > 0);
     console.log(JSON.stringify({ from, to: today, machinesWithReadings: populated.length, configuredMachines: report.rows.length }));
-    const snapshots = await Promise.all(service.fleet.map(machine => store.loadSnapshot(machine.serialNumber)));
+    const snapshots = await Promise.all(selected.map(machine => store.loadSnapshot(machine.serialNumber)));
     if (populated.length === report.rows.length && snapshots.every(snapshot => snapshot?.payload?.bootstrapComplete)) {
       const dailyCoverage = {};
       for (const snapshot of snapshots) for (const row of snapshot.payload.rows) {
@@ -45,6 +46,13 @@ async function main() {
       }
       console.log(JSON.stringify({ dailyCoverage, savedDays:report.rows.map(r=>r.daysReported) }));
       if (!await liveCheck) throw Error("LiuGong live readings unavailable");
+      const db = require("../src/lib/oem/background");
+      const counts = {};
+      for (const name of ["case-equipment","eicher","last-readings","volvo-catalog","scania-"+Math.floor(Date.now()/3600000)*3600000]) {
+        const value = (await db.read(name))?.value;
+        counts[name] = value ? (value.equipment || value.telemetry || value.records || Object.keys(value)).length : null;
+      }
+      console.log(JSON.stringify({storedOemCounts:counts}));
       console.log(JSON.stringify({ verified: true, daysReported: populated.reduce((sum, row) => sum + row.daysReported, 0), machinesWithFuel: populated.filter(row => row.fuelLitres !== null).length }));
       return;
     }
@@ -64,11 +72,12 @@ async function verifyScania(settings,equipment,key,today) {
   const trucks = scaniaRoster(equipment,[...vins]).filter(row=>row.siteId==="site-wcl-sasti-ocm");
   console.log(JSON.stringify({scaniaSasti:trucks.length, exact:trucks.filter(t=>vins.has(t.serial)).length,
     connected:trucks.filter(t=>vins.has(t.vin)).length}));
-  const {generateScaniaStatusReport} = require("../src/lib/scania/scaniaStatusReport");
+  const {storedReport} = require("../src/lib/scania/storedReport");
   const date = new Date(Date.now() - (Date.now() < Date.parse(today+"T13:00:00+05:30") ? 86400000 : 0));
   const day = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(date);
-  const report = await generateScaniaStatusReport({site:"Sasti OCM",shift:"A",exactPeriod:true,
-    startTime:day+"T05:00:00+05:30",stopTime:day+"T13:00:00+05:30"},{equipment});
+  const report = await storedReport({site:"Sasti OCM",shift:"A",exactPeriod:true,
+    startTime:day+"T05:00:00+05:30",stopTime:day+"T13:00:00+05:30"});
+  if (report.processing) return console.log("Scania history queued");
   console.log(JSON.stringify({scaniaShiftA:day,mapped:report.rows.length,measured:report.rows.filter(r=>r.distanceDrivenKm!=null).length,
     over15:report.rows.filter(r=>r.distanceDrivenKm>15).length}));
 }

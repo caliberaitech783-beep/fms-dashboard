@@ -245,6 +245,18 @@ async function loadMasterVehicles(client) {
   }
 }
 
+const oemDb = require("../lib/oem/background");
+async function savedDrivers() {
+  const saved = await oemDb.read("volvo-drivers");
+  return saved ? {...saved.value,byId:new Map(saved.value.byId)} : emptyDriverDirectory();
+}
+async function refreshDirectory() {
+  const saved = await oemDb.read("volvo-catalog");
+  if (!saved || Date.now()-Date.parse(saved.savedAt)>Number(process.env.VOLVO_VEHICLE_POLL_MS || 21600000)) {
+    const vehicles = await loadMasterVehicles(createVolvoClientFromEnv());
+    if (vehicles.length) await oemDb.save("volvo-catalog",vehicles);
+  }
+}
 async function loadSnapshot() {
   const equipment = await listEquipment();
   const revision = rosterRevision(equipment);
@@ -257,14 +269,13 @@ async function loadSnapshot() {
   }
 
   pendingSnapshot = (async () => {
-    const client = createVolvoClientFromEnv();
     const siteMap = parseVolvoSiteMap(process.env.VOLVO_RFMS_SITE_MAP_JSON);
     const [rawVehicles, liveSnapshot, driverDirectory] = await Promise.all([
       String(process.env.USE_MOCK_VOLVO_DATA || "").toLowerCase() === "true"
         ? Promise.resolve([])
-        : loadMasterVehicles(client).catch(() => []),
+        : oemDb.read("volvo-catalog").then(saved=>saved?.value || []).catch(() => []),
       getLiveVolvoSnapshot({ allowBootstrap: false }),
-      getLiveVolvoDriverDirectory().catch(() => emptyDriverDirectory()),
+      savedDrivers().catch(() => emptyDriverDirectory()),
     ]);
     const apiMasterVehicles = rawVehicles.length ? rawVehicles : liveSnapshot.vehicles.map((vehicle) => ({
       vin: vehicle.vin,
@@ -306,7 +317,7 @@ async function loadSnapshot() {
       ))
       .filter(Boolean);
     const fetchedAt = new Date().toISOString();
-    const groupConnected = client.mode !== "group-oauth" || Boolean(
+    const groupConnected = Boolean(liveSnapshot.meta.lastSuccessfulSyncAt ||
       liveSnapshot.meta.positionsLastSyncedAt
       && (liveSnapshot.meta.snapshotStatusLastSyncedAt || liveSnapshot.meta.accumulatedStatusLastSyncedAt),
     );
@@ -568,7 +579,7 @@ async function loadDriverStandstillReport(request) {
     let driverDirectory = emptyDriverDirectory();
     let liveDriverConnected = false;
     try {
-      driverDirectory = await getLiveVolvoDriverDirectory();
+      driverDirectory = await savedDrivers();
       liveDriverConnected = driverDirectory.driverCount > 0;
     } catch {
       liveDriverConnected = false;
@@ -802,7 +813,7 @@ async function handleLiveVehicles(request, context) {
     const [liveSnapshot, portalSnapshot, driverDirectory] = await Promise.all([
       getLiveVolvoSnapshot({ allowBootstrap: false }),
       loadSnapshot(),
-      getLiveVolvoDriverDirectory().catch(() => emptyDriverDirectory()),
+      savedDrivers().catch(() => emptyDriverDirectory()),
     ]);
     const liveByVin = new Map(liveSnapshot.vehicles.map((vehicle) => [vehicle.vin, vehicle]));
     const canViewPrecise = canViewPreciseVolvoData(actor);
@@ -972,6 +983,9 @@ app.timer("volvoScheduledSync", {
     if (!configured) return;
     try {
       await synchronizeVolvo();
+      await refreshDirectory().catch(()=>context.warn("Volvo catalog refresh delayed"));
+      await getLiveVolvoDriverDirectory().then(directory=>oemDb.save("volvo-drivers",
+        {...directory,byId:[...directory.byId]})).catch(()=>context.warn("Volvo driver refresh delayed"));
       clearSnapshotCaches();
     } catch (error) {
       context.error("Scheduled Volvo synchronization failed", safeErrorMessage(error, volvoSecrets()));

@@ -5,10 +5,12 @@ loadLocalEnv();
 
 const authStore = require("../lib/authStore");
 const { safeErrorMessage } = require("../lib/tracking/masking");
-const {
-  getEicherSnapshot,
-  resetEicherSnapshotCache,
-} = require("../lib/eicher/vecvClient");
+const { loadEicherSnapshot } = require("../lib/eicher/eicherSnapshotStore");
+async function savedSnapshot() {
+  const snapshot = (await require("../lib/oem/background").read("eicher"))?.value || await loadEicherSnapshot();
+  if (!snapshot) throw Object.assign(Error("Awaiting Eicher collection"),{statusCode:503});
+  return snapshot;
+}
 
 const LIVE_ROLES = new Set(["Super Admin", "Management", "Fleet Manager"]);
 
@@ -107,15 +109,14 @@ async function withLiveActor(request, context, label, handler) {
 
 async function handleSnapshot(request, context) {
   return withLiveActor(request, context, "snapshot", async () => {
-    const force = String(request.query.get("refresh") || "").toLowerCase() === "true";
-    const snapshot = await getEicherSnapshot({ force });
+    const snapshot = await savedSnapshot();
     return response(request, 200, snapshot);
   });
 }
 
 async function handleStatus(request, context) {
   return withLiveActor(request, context, "status", async () => {
-    const snapshot = await getEicherSnapshot();
+    const snapshot = await savedSnapshot();
     return response(request, 200, {
       ...snapshot.integration,
       registry: snapshot.registry,
@@ -127,7 +128,7 @@ async function handleStatus(request, context) {
 
 async function handleLocations(request, context) {
   return withLiveActor(request, context, "locations", async () => {
-    const snapshot = await getEicherSnapshot();
+    const snapshot = await savedSnapshot();
     return response(request, 200, {
       source: snapshot.source,
       fetchedAt: snapshot.fetchedAt,
@@ -155,8 +156,7 @@ async function handleLocations(request, context) {
 
 async function handleRefresh(request, context) {
   return withLiveActor(request, context, "refresh", async () => {
-    resetEicherSnapshotCache();
-    const snapshot = await getEicherSnapshot({ force: true });
+    const snapshot = await savedSnapshot();
     return response(request, 200, {
       ok: true,
       snapshot,

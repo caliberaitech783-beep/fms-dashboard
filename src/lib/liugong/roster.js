@@ -21,7 +21,7 @@ function reportingEquipment(rows) {
       roadStatus: master?.roadStatus || "Unknown",
     };
   });
-  return [...rows.filter(row => !matched.has(row)), ...subscriptions];
+  return [...rows.filter(row => !matched.has(row)), ...subscriptions].filter(row => row.subscription !== "Not subscribed");
 }
 
 function subscribedFleet(rows) {

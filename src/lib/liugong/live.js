@@ -4,8 +4,8 @@ const HOUR = 3600000;
 const round = value => value == null ? null : Math.round(value * 1000) / 1000;
 const ratio = (a,b,scale=1) => a != null && b > 0 ? round(a * scale / b) : null;
 
-function normalize(equipment, now) {
-  const allowed = new Set(service.fleet.map(m => m.serialNumber));
+function normalize(equipment, now, fleet = service.fleet) {
+  const allowed = new Set(fleet.map(m => m.serialNumber));
   const rows = [];
   for (const item of equipment) {
     const serial = item.EquipmentHeader?.PIN;
@@ -27,12 +27,13 @@ function normalize(equipment, now) {
   return rows;
 }
 
-async function collect() {
+async function collect(fleet = service.fleet) {
+  if (!fleet.length) return {requested:0, recent:0, returned:0};
   const equipment = await service.liveEquipment();
-  const now = Date.now(), rows = normalize(equipment, now);
+  const now = Date.now(), rows = normalize(equipment, now, fleet);
   if (!rows.length) throw Error("No recent machine readings");
   await store.saveLive(rows, now);
-  return {requested:service.fleet.length, recent:rows.length, returned:equipment.length};
+  return {requested:fleet.length, recent:rows.length, returned:equipment.length};
 }
 
 function windows(from,to,shift,startTime,stopTime) {

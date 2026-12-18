@@ -5,8 +5,8 @@ loadLocalEnv();
 
 const authStore = require("../lib/authStore");
 const { safeErrorMessage } = require("../lib/tracking/masking");
-const { getCaseEquipment } = require("../lib/case/caseClient");
-const { getCaseReport } = require("../lib/case/caseReportClient");
+const { read, caseReport } = require("../lib/oem/background");
+const { validateDateRange } = require("../lib/case/caseReportClient");
 
 const LIVE_ROLES = new Set(["Super Admin", "Management", "Fleet Manager"]);
 
@@ -123,8 +123,9 @@ async function handleEquipment(request, context) {
   try {
     const actor = await requireActor(request);
     requireLiveRole(actor);
-    const force = String(request.query.get("refresh") || "").toLowerCase() === "true";
-    const payload = await getCaseEquipment({ force });
+    const saved = await read("case-equipment");
+    const payload = saved && {...saved.value,fetchedAt:saved.savedAt};
+    if (!payload) return response(request,503,{message:"Awaiting CASE collection."});
     context.log(`[CASE] equipment request succeeded with ${payload.equipment.length} records`);
     return response(request, 200, payload);
   } catch (error) {
@@ -137,12 +138,9 @@ async function handleReport(request, context) {
   try {
     const actor = await requireActor(request);
     requireLiveRole(actor);
-    const force = String(request.query.get("refresh") || "").toLowerCase() === "true";
-    const payload = await getCaseReport({
-      from: request.query.get("from"),
-      to: request.query.get("to"),
-      force,
-    });
+    const period = validateDateRange(request.query.get("from"),request.query.get("to"));
+    const payload = await caseReport(period);
+    if (!payload) return response(request,202,{processing:true});
     context.log(`[CASE] metrics report request succeeded with ${payload.rows.length} records`);
     return response(request, 200, payload);
   } catch (error) {

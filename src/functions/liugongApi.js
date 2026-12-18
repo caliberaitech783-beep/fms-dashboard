@@ -48,7 +48,7 @@ async function handler(request) {
 app.http("liugongFleet", { route: "integrations/liugong/vehicles", authLevel: "anonymous", methods: ["GET", "OPTIONS"], handler });
 app.timer("liugongLiveSync", {schedule:"0 */5 * * * *", runOnStartup:true, useMonitor:true,
   handler:async (_timer,context)=>{
-    const counts=await live.collect();
+    const counts=await live.collect(subscribedFleet(await listEquipment()));
     context.log("LiuGong live collection",counts);
   }
 });
