@@ -21,7 +21,7 @@ interface Machine {
 const base = (import.meta.env.VITE_AUTH_API_BASE_URL ?? "https://cmll-fms-api-b3-783.azurewebsites.net/api").replace(/\/$/, "");
 
 export function isVolvoCeView(filters: DashboardFilters) {
-  return filters.assetCategory === "HEMM" && filters.company === "Volvo";
+  return (!filters.fleetGroup || filters.fleetGroup === "Excavators") && filters.assetCategory === "HEMM" && filters.company === "Volvo";
 }
 
 export async function loadCeFleet() {

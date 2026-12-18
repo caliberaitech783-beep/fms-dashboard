@@ -210,7 +210,10 @@ export interface WhatsAppDeliveryLog {
   retryCount: number;
 }
 
+export type FleetGroup = "Trucks" | "Excavators" | "EV" | "Payloaders" | "Other equipment" | "All";
+
 export interface DashboardFilters {
+  fleetGroup?: FleetGroup;
   region?: "WCL" | "NCL";
   dateFrom: string;
   dateTo: string;

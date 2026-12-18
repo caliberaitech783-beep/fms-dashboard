@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Activity,
   Fuel,
@@ -38,6 +39,7 @@ const kpiIcons = [Truck, Activity, Fuel, Gauge, Gauge];
 
 
 export function ManagementDashboard({ overview, loading, filters, onFiltersChange }: ManagementDashboardProps) {
+  const [query, search] = useState("");
   if (!overview) {
     return <LoadingState />;
   }
@@ -78,6 +80,7 @@ export function ManagementDashboard({ overview, loading, filters, onFiltersChang
   const placeholder = <div className="chart-message">{waiting ? "Loading shift data…" : "No readings for this selection"}</div>;
 
   return (
+    <>
     <div className="management-board" aria-busy={loading}>
       {notice && <p role="status" className="text-xs text-coal-600">{notice}</p>}
       {daily && !loading && !overview.hasDailyReadings && (
@@ -150,6 +153,23 @@ export function ManagementDashboard({ overview, loading, filters, onFiltersChang
       </>}
 
     </div>
+    {overview.details && !overview.eicherLiveLocations && <section className="my-3 rounded-xl border border-coal-200 bg-white p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <strong>Fleet details · {overview.details.length}</strong>
+        <input type="search" aria-label="Search fleet" className="rounded-lg border border-coal-200 p-2" placeholder="Vehicle, OEM, model, site…" value={query} onChange={e=>search(e.target.value)} />
+      </div>
+      <DataTable columns={[
+        {header:"Vehicle",render:r=>r.vehicle.vehicleNumber},
+        {header:"OEM",render:r=>r.vehicle.company},
+        {header:"Model",render:r=>r.vehicle.modelNumber || "—"},
+        {header:"Site",render:r=>r.vehicle.siteName || "—"},
+        {header:"Distance (km)",render:r=>r.hasDistance ? formatNumber(r.distanceKm,2) : "—"},
+        {header:"Fuel",render:r=>r.latestRecord?.fuelConsumedLitres == null ? "—" : formatLitres(r.fuelConsumedLitres)},
+        {header:"Run",render:r=>r.latestRecord?.engineHours == null ? "—" : formatHours(r.runningHours)},
+        {header:"Idling",render:r=>metricText(r.idlePercentage ?? null,"%",1)},
+      ]} rows={overview.details.filter(({vehicle:v})=>[v.vehicleNumber,v.company,v.modelNumber,v.siteName].join(" ").toLowerCase().includes(query.trim().toLowerCase()))} getRowKey={r=>r.vehicle.id} />
+    </section>}
+    </>
   );
 }
 

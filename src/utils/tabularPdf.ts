@@ -74,7 +74,7 @@ export function buildTabularPdf(preview: ReportPreview, context: TabularPdfConte
     });
   };
   const pageHeader = () => {
-    commands.push(text(margin, 23, preview.reportType, true, 17));
+    commands.push(text(margin, 23, preview.displayTitle ?? preview.reportType, true, 17));
     meta.forEach((line, index) => commands.push(text(margin, 50 + index * 17, line, index === 0, 9)));
     noticeLines.forEach((line, index) => commands.push(text(margin, 107 + index * 11, line, false, 8)));
     drawCells(headers, tableTop, headerHeight, true, "0.10 0.25 0.36");

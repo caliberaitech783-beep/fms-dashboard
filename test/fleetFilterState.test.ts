@@ -94,3 +94,34 @@ test("selecting LiuGong preserves the selected shift without changing dates or s
   assert.equal(next.siteId, selectedVolvoFilters.siteId);
   assert.equal(next.modelNumber, "All");
 });
+
+import { filterVehicles } from "../src/utils/filters.ts";
+import type { Vehicle } from "../src/types/fleet.ts";
+
+test("equipment category keeps electric machines out of diesel fleets and preserves EV subtype by site", () => {
+  const vehicles = [["Truck","Haul Pack",false],["Truck","Tipper",true],["HEMM","Loader",true],
+    ["HEMM","Loader",false],["HEMM","Excavator",false],["HEMM","Grader",false]].map(([assetCategory,assetType,electric],id)=>
+    ({id, assetCategory,assetType,electric,source:"LIUGONG_NBI_LIVE",company:"LiuGong",siteId:"s"})) as unknown as Vehicle[];
+  const select = (f:DashboardFilters)=>filterVehicles(vehicles,f).map(v=>v.id);
+  const group = (name:DashboardFilters["fleetGroup"])=>applyFleetFilterChange(selectedVolvoFilters,"fleetGroup",name);
+  assert.deepEqual(select(group("Trucks")),[0]);
+  assert.deepEqual(select(group("EV")),[1,2]);
+  assert.deepEqual(select(group("Payloaders")),[3]);
+  assert.deepEqual(select(group("Excavators")),[4]);
+  assert.deepEqual(select(group("Other equipment")),[5]);
+  const ev = applyFleetFilterChange(group("EV"),"assetCategory","HEMM");
+  const picked = applyFleetFilterChange(ev,"siteId","s");
+  assert.deepEqual(select(picked),[2]);
+  assert.equal(picked.company,"LiuGong");
+  assert.equal(picked.shift,ev.shift);
+  assert.deepEqual(select({...picked,siteId:"different"}),[]);
+});
+
+import { visibleReportColumns } from "../src/utils/reportColumns.ts";
+test("charging energy survives report column filtering while financial charges stay hidden",()=>{
+  assert.deepEqual(visibleReportColumns(["Charged (kWh)","Charges","Charging (h)"]),["Charged (kWh)","Charging (h)"]);
+  const ev = applyFleetFilterChange(selectedVolvoFilters,"fleetGroup","EV");
+  const night = applyFleetFilterChange(ev,"shift","C");
+  assert.equal(night.timeFrom,"21:00");
+  assert.equal(night.timeTo,"05:00");
+});

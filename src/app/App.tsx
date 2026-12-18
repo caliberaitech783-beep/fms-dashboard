@@ -1,3 +1,5 @@
+import { CategoryDashboard } from "../components/dashboard/CategoryDashboard";
+import { equipmentView } from "../services/categoryReport";
 import { reportService } from "../services/reportService";
 import { invalidatePortalData } from "../services/dataAccess";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -192,12 +194,16 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
         <div className="portal-content px-3 pt-4 pb-20 lg:pb-4">
         {showGlobalFilters && (
           <GlobalFilters
+            viewReports={activeSection === "management" && allowedItems.some(item => item.id === "reports") ? () => handleSectionChange("reports") : undefined}
             title={allowedItems.find((item) => item.id === activeSection)?.label ?? "Fleet"}
             filters={filters}
             options={activeSection === "management" && isVolvoCeView(filters) && data.ceFleet
               ? { ...options, models: [...new Set(data.ceFleet.rows.map(row => row.model))].sort() }
               : options}
-            setFilter={setFilter}
+            setFilter={(key,value) => {
+              if (activeSection === "reports" && (key === "fleetGroup" || (key === "company" && window.location.pathname.startsWith("/reports/oem/")))) handleSectionChange("reports");
+              setFilter(key,value);
+            }}
             setFilters={setFilters}
             resetFilters={resetFilters}
             onRefresh={reloadDashboard}
@@ -262,6 +268,7 @@ function renderSection(
       if (isVolvoCeView(filters)) return data.ceFleet
         ? <VolvoCeDashboard key={JSON.stringify(filters)} fleet={data.ceFleet} filters={filters} />
         : <LoadingState />;
+      if (equipmentView(filters)) return <CategoryDashboard preview={data.category} filters={filters} />;
       return <ManagementDashboard overview={data.overview} loading={data.loading} filters={filters} onFiltersChange={onFiltersChange} />;
     case "fleet":
       return <FleetDashboard rows={data.fleetRows} alerts={data.alerts} loading={data.loading} onReload={onFleetReload} onRefresh={onFleetRefresh} />;

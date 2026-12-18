@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DashboardFilters, Site, Vehicle } from "../types/fleet";
 
-import {
-  getConfiguredMakes,
-  getConfiguredModels,
-  getWorkbookMakeName,
-  getWorkbookModelName,
-} from "../constants/modelMake";
-import { vehicles as seedVehicles } from "../data/mock/seed";
 import { getPortalData } from "../services/dataAccess";
 import { applyFleetFilterChange } from "../utils/filterState";
-import { DASHBOARD_SITES, dashboardSiteId } from "../constants/sites";
-import { uniqueSorted } from "../utils/filters";
+import { DASHBOARD_SITES } from "../constants/sites";
+import { uniqueSorted, vehicleGroup, isLiveOemSource } from "../utils/filters";
 
 import { currentShiftPeriod } from "../utils/shiftResolver";
 
@@ -25,6 +18,7 @@ const defaultFilters: DashboardFilters = {
   siteId: "site-wcl-sasti-ocm",
   region: "WCL",
   contractType: "All",
+  fleetGroup: "Trucks",
   assetCategory: "Truck",
   assetType: "All",
   company: "Volvo",
@@ -44,20 +38,13 @@ export interface FilterOptions {
   statuses: string[];
 }
 
-const initialFilterVehicles = seedVehicles.map((vehicle) => {
-  const company = getWorkbookMakeName(vehicle.assetType, vehicle.company);
-  return {
-    ...vehicle,
-    siteId: dashboardSiteId(vehicle.siteId),
-    company: company as Vehicle["company"],
-    modelNumber: getWorkbookModelName(vehicle.assetType, company, vehicle.modelNumber),
-  };
-});
-
-const LIVE_REPORT_OEMS: Vehicle["company"][] = ["Volvo", "Scania", "Eicher", "LiuGong"];
-const CATEGORY_OEMS: Partial<Record<Vehicle["assetCategory"], Vehicle["company"][]>> = {
-  Truck: ["Volvo", "Scania", "Eicher", "LiuGong"],
-  HEMM: ["Case", "Komatsu", "LiuGong", "Tata Hitachi"],
+const makes = {
+  Trucks: ["Volvo", "Scania", "LiuGong", "Eicher"],
+  Excavators: ["Volvo", "LiuGong"],
+  EV: ["LiuGong"],
+  Payloaders: [],
+  "Other equipment": ["Case"],
+  All: ["Volvo", "Scania", "LiuGong", "Eicher", "Case"],
 };
 
 function initialFilters(management: boolean): DashboardFilters {
@@ -68,7 +55,7 @@ function initialFilters(management: boolean): DashboardFilters {
 export function useFleetFilters(management: boolean) {
   const [filters, setFilters] = useState<DashboardFilters>(() => initialFilters(management));
   const sites: Site[] = DASHBOARD_SITES;
-  const [vehicles, setVehicles] = useState<Vehicle[]>(initialFilterVehicles);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -88,6 +75,7 @@ export function useFleetFilters(management: boolean) {
 
   const options = useMemo<FilterOptions>(() => {
     const siteVehicles = vehicles.filter((vehicle) => (
+      isLiveOemSource(vehicle.source) && (filters.fleetGroup === "All" || vehicleGroup(vehicle) === filters.fleetGroup) &&
       (filters.siteId === "All" || vehicle.siteId === filters.siteId) && (!filters.region || Boolean(vehicle.siteId?.toLowerCase().includes(`-${filters.region.toLowerCase()}-`)))
     ));
     const contractVehicles = siteVehicles.filter((vehicle) => (
@@ -103,31 +91,18 @@ export function useFleetFilters(management: boolean) {
       filters.company === "All" || vehicle.company === filters.company
     ));
 
-    const configuredMakes = filters.assetType === "All"
-      ? null
-      : getConfiguredMakes(filters.assetType);
-    const configuredModels = filters.assetType === "All"
-      ? null
-      : getConfiguredModels(filters.assetType, filters.company);
-    const categoryCompanies = uniqueSorted(typeVehicles.map((vehicle) => vehicle.company));
-    const categoryOems = filters.assetCategory === "All"
-      ? null
-      : CATEGORY_OEMS[filters.assetCategory];
-    const availableCompanies = categoryOems
-      ?? configuredMakes
-      ?? uniqueSorted([...categoryCompanies, ...LIVE_REPORT_OEMS]);
-
+    const availableCompanies = makes[filters.fleetGroup ?? "All"];
     return {
       sites: sites.map((site) => ({ value: site.id, label: site.name, group: site.location })),
       contracts: uniqueSorted(sites.map((site) => site.contractType)),
       categories: ["Truck", "HEMM"],
       assetTypes: uniqueSorted(categoryVehicles.map((vehicle) => vehicle.assetType)),
-      companies: uniqueSorted(management && filters.assetCategory === "HEMM" ? [...availableCompanies, "Volvo"] : availableCompanies),
-      models: configuredModels ?? uniqueSorted(companyVehicles.map((vehicle) => vehicle.modelNumber)),
+      companies: [...new Set([...availableCompanies, ...typeVehicles.map(v => v.company)])],
+      models: uniqueSorted(companyVehicles.map((vehicle) => vehicle.modelNumber)),
       statuses: uniqueSorted(companyVehicles.map((vehicle) => vehicle.status)),
     };
   }, [
-    management,
+    filters.fleetGroup,
     filters.assetCategory,
     filters.assetType,
     filters.company,
