@@ -398,7 +398,7 @@ class VolvoGroupClient {
         datetype: "received",
         starttime: cursor,
         stoptime: stopTime,
-        contentFilter: options.contentFilter || "ACCUMULATED",
+        contentFilter: options.contentFilter === undefined ? "ACCUMULATED" : options.contentFilter,
         vin: options.vin,
       }, this.acceptStatuses));
       statuses.push(...parsed.events);

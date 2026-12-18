@@ -18,6 +18,7 @@ function createVolvoReportCache({ now = Date.now, liveTtlMs = 300_000, completed
       const promise = (async () => {
         try {
           const value = await load();
+          if (value.snapshotRetry) return value;
           if (entries.size >= maxEntries) entries.delete(entries.keys().next().value);
           entries.set(key, { value, savedAt: now(), endMs });
           return value;
