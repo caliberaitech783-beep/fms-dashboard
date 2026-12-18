@@ -1,6 +1,9 @@
 import { getAuthSession } from "../auth/sessionService";
 export interface EquipmentRecord {
   id: string;
+  subscription?: string;
+  connection?: string;
+  lastReading?: string;
   driver?: string;
   equipment: string;
   serialNumber: string;
@@ -24,6 +27,12 @@ async function request(body?: object, view = "") {
   return result;
 }
 export const equipmentMasterService = {
+  async previewWorkbook(file: File): Promise<string> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let offset=0;offset<bytes.length;offset+=8192) binary += String.fromCharCode(...bytes.subarray(offset,offset+8192));
+    return (await request({action:"previewWorkbook",file:btoa(binary)})).csv;
+  },
   async fleet(): Promise<EquipmentRecord[]> { return (await request(undefined, "/fleet")).rows; },
   async sites(): Promise<{ id: string; name: string }[]> { return (await request(undefined, "/sites")).sites; },
   async list(): Promise<EquipmentRecord[]> { return (await request()).rows; },

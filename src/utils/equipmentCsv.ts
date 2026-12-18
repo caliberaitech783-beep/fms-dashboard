@@ -2,16 +2,16 @@ import type { EquipmentRecord } from "../services/equipmentMasterService";
 export const equipmentColumns = [
   ["equipment", "Equipment / Door no"], ["serialNumber", "Serial number / VIN"],
   ["category", "Category"], ["model", "Model"], ["oem", "Make"],
-  ["location", "Location"],
+  ["location", "Location"], ["subscription", "Subscription"],
 ] as const;
 
-// The API replaces entire records. Keep fields outside the six editable columns.
+// The API replaces entire records. Keep fields outside the editable columns.
 export function preserveEquipmentDetails(values: EquipmentRecord[], existing: EquipmentRecord[]) {
   const serial = (row: EquipmentRecord) => row.serialNumber.trim().toUpperCase();
   const bySerial = new Map(existing.map(row => [serial(row), row]));
   return values.map(row => {
     const previous = bySerial.get(serial(row));
-    return previous ? { ...row, roadStatus: previous.roadStatus, driver: previous.driver } : row;
+    return previous ? { ...row, ...(row.subscription || !previous.subscription ? {} : { subscription: previous.subscription }), roadStatus: previous.roadStatus, driver: previous.driver } : row;
   });
 }
 export function equipmentCsv(rows: EquipmentRecord[]) {
@@ -42,6 +42,8 @@ export function parseEquipmentCsv(text: string): EquipmentRecord[] {
   const rows = records.filter(values => values.some(value => value.trim())).map((values, i) => {
     const record = Object.fromEntries(equipmentColumns.map(([key], column) => [key, (values[positions[column]] || "").trim()])) as unknown as EquipmentRecord;
     if (!record.equipment || !record.serialNumber) throw new Error(`Row ${i + 2}: equipment and serial number are required.`);
+    if (!record.subscription) delete record.subscription;
+    else if (!["Auto", "Subscribed", "Not subscribed"].includes(record.subscription)) throw new Error("Use Auto, Subscribed or Not subscribed in Subscription.");
     record.id = ""; record.roadStatus ||= "Unknown";
     return record;
   });

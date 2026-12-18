@@ -42,6 +42,7 @@ export interface CaseEquipmentMetricRow {
 }
 
 export interface CaseEquipmentReportSnapshot {
+  processing?: boolean;
   source: typeof CASE_REPORT_SOURCE;
   fetchedAt: string;
   period: {
@@ -133,8 +134,7 @@ function toVehicle(equipment: CaseEquipment): Vehicle | null {
   };
 }
 
-function buildSnapshot(equipment: CaseEquipment[]): CaseEquipmentSnapshot {
-  const fetchedAt = new Date().toISOString();
+function buildSnapshot(equipment: CaseEquipment[], fetchedAt = new Date().toISOString()): CaseEquipmentSnapshot {
   const vehicles = equipment.flatMap((item) => {
     const vehicle = toVehicle(item);
     return vehicle ? [vehicle] : [];
@@ -148,7 +148,7 @@ function buildSnapshot(equipment: CaseEquipment[]): CaseEquipmentSnapshot {
       id: "live-integration-case",
       company: "Case",
       sourceType: "API",
-      status: "connected",
+      status: Date.now()-Date.parse(fetchedAt)>1800000 ? "delayed" : "connected",
       lastSyncAt: fetchedAt,
       nextSyncAt: null,
       recordsSyncedToday: equipment.length,
@@ -226,7 +226,7 @@ export async function fetchCaseEquipmentSnapshot(
       const payload: unknown = await response.json();
       const equipment = normalizePayload(payload);
       if (!equipment) return null;
-      const snapshot = buildSnapshot(equipment);
+      const snapshot = buildSnapshot(equipment, textValue(objectValue(payload)?.fetchedAt) || undefined);
       cachedSnapshot = { expiresAt: Date.now() + CLIENT_CACHE_MS, value: snapshot };
       return snapshot;
     } catch {
@@ -271,6 +271,8 @@ export async function fetchCaseEquipmentReport(options: {
       });
       if (!response.ok) return null;
       const payload: unknown = await response.json();
+      if (response.status === 202) return {processing:true,source:CASE_REPORT_SOURCE,
+        fetchedAt:new Date().toISOString(),period:{from:options.from,to:options.to},equipmentCount:0,rows:[]};
       const snapshot = normalizeReportPayload(payload);
       if (!snapshot) return null;
       cachedReports.set(cacheKey, { expiresAt: Date.now() + CLIENT_CACHE_MS, value: snapshot });
