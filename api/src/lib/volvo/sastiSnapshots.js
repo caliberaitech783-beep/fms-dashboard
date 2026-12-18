@@ -1,4 +1,5 @@
 const {eventVin,eventCreatedTime} = require("./vehicleStatusNormalizer");
+const snapshotVersion = 2;
 const db = require("./volvoBackgroundStore");
 
 function snapshotRows(events, vin, start, end) {
@@ -9,7 +10,7 @@ function snapshotRows(events, vin, start, end) {
     const values = [e.totalEngineHours ?? e.TotalEngineHours,
       e.hrTotalVehicleDistance ?? e.HRTotalVehicleDistance,
       e.engineTotalFuelUsed ?? e.EngineTotalFuelUsed];
-    if (values.every(x => Number.isFinite(x) && x >= 0)) readings.set(time, values);
+    if (values.every(x => (typeof x === "number" || (typeof x === "string" && x.trim())) && Number.isFinite(Number(x)) && Number(x) >= 0)) readings.set(time, values.map(Number));
   }
   return [...readings].sort(([a],[b])=>a-b);
 }
@@ -23,14 +24,14 @@ async function recoverSnapshots(client, vehicles, rows, window, store = db) {
   if (!(end > start)) return ['Snapshot window unavailable.'];
   for (const {trackerId:vin, vehicleNumber:door} of vehicles) {
     if (measured.has(vin)) continue;
-    const key = ["volvo-basic",client.mode || "rfms",vin,start,end].join(":");
+    const key = ["volvo-basic",snapshotVersion,client.mode || "rfms",vin,start,end].join(":");
     let points;
     try {
       const saved = await store.read(key);
       if (saved && (Date.parse(saved.savedAt) >= end+3600000 || Date.now()-Date.parse(saved.savedAt)<300000)) {
         points = saved.value;
       } else {
-        const events = await client.fetchHistoricalVehicleStatuses({vin,contentFilter:null,
+        const events = await client.fetchHistoricalVehicleStatuses({vin,contentFilter:"SNAPSHOT",useVolvoSnapshots:true,
           startTime:new Date(start).toISOString(),stopTime:new Date(end).toISOString()});
         points = snapshotRows(events,vin,start,end);
         await store.write(key,points);
@@ -62,4 +63,4 @@ async function recoverSnapshots(client, vehicles, rows, window, store = db) {
   }
   return notices;
 }
-module.exports = { recoverSnapshots };
+module.exports = { snapshotVersion, recoverSnapshots };

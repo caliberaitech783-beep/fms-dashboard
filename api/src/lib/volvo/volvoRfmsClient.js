@@ -351,6 +351,12 @@ class VolvoRfmsClient {
       throw Object.assign(new Error("Volvo RFMS historical stop time is invalid."), { statusCode: 400 });
     }
 
+    // Volvo's rFMS 2.1 feed omits some level-change events. Only switch paths
+    // on the authenticated Volvo origin, never forward credentials to a new host.
+    const snapshot = options.useVolvoSnapshots && options.vin && options.contentFilter === "SNAPSHOT"
+      && new URL(this.vehicleStatusUrl || this.baseUrl,this.baseUrl).origin === "https://api.volvotrucks.com";
+    const endpoint = snapshot ? "https://api.volvotrucks.com/vehicle/vehiclestatuses" : this.vehicleStatusUrl || "vehiclestatuses";
+    const accept = snapshot ? "application/x.volvogroup.com.vehiclestatuses.v1.0+json; UTF-8" : this.vehicleStatusAccept;
     const statuses = [];
     const pageLimit = Number(options.maxPages || this.maxPages);
     let cursor = startTime;
@@ -364,13 +370,13 @@ class VolvoRfmsClient {
         throw Object.assign(new Error("Volvo RFMS historical pagination exceeded the configured page limit."), { statusCode: 502 });
       }
 
-      const payload = await this.request(this.vehicleStatusUrl || "vehiclestatuses", {
+      const payload = await this.request(endpoint, {
         requestId: this.requestIdFactory(),
         starttime: cursor,
         stoptime: stopTime,
         contentFilter: options.contentFilter === undefined ? "ACCUMULATED" : options.contentFilter,
         vin: options.vin,
-      }, this.vehicleStatusAccept);
+      }, accept);
       const parsed = parseVehicleStatusResponse(payload);
       const pageStatuses = parsed.events;
       requestServerDateTime = parsed.requestServerDateTime || requestServerDateTime;

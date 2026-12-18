@@ -18,7 +18,7 @@ async function requestReport(query, store = db) {
   const values = reportQuery(query);
   // Invalidate saved reports whenever Equipment Master membership or mapping changes.
   if (store === db) values.rosterRevision = require("../vehicles/equipmentRoster").rosterRevision(await require("../vehicles/equipmentMasterStore").listEquipment());
-  if (/sasti/i.test(values.site)) values.snapshotVersion = 1;
+  if (/sasti/i.test(values.site)) values.snapshotVersion = require("./sastiSnapshots").snapshotVersion;
   const key = 'report:' + JSON.stringify(values), id = store.hash(key);
   // A retiring worker can finish a newly queued Sasti job during an Azure rollout.
   // Preserve the stored result, but requeue it if the worker omitted snapshot processing.
