@@ -687,6 +687,7 @@ async function loadDriverStandstillReport(request) {
       generatedAt: new Date().toISOString(),
       columns,
       rows: reportRows,
+      snapshotVersion: /sasti/i.test(reportSite) ? 1 : undefined,
       snapshotRetry: notices.some(message => message.includes('snapshot check delayed')),
       live: true,
       source: "VOLVO_RFMS_HISTORY",
