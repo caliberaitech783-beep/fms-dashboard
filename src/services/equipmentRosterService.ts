@@ -38,7 +38,7 @@ export function equipmentFleet(vehicles: Vehicle[], rows: EquipmentRecord[], sel
       vehicleNumber: row.equipment, doorNumber: row.equipment, trackerId: source?.trackerId || row.serialNumber,
       company, assetCategory: category, assetType: source ? source.assetType : "Truck",
       modelNumber: row.model || source?.modelNumber || null, siteId: site?.id || null, siteName: row.location || null,
-      contractType: site?.contractType || null, fuelMeasurementUnit: category === 'Truck' ? 'km/L' : 'L/hr',
+      contractType: site?.contractType || null, electric: source?.electric, fuelMeasurementUnit: source?.electric ? "Unknown" : category === 'Truck' ? 'km/L' : 'L/hr',
       trackerProvider: source?.trackerProvider || company, status: source?.status || 'unknown', active: true,
       capacityM3: source?.capacityM3 || null, commissioningDate: source?.commissioningDate || null,
       fuelTankCapacityLitres: source?.fuelTankCapacityLitres || null, standardFuelNorm: source?.standardFuelNorm || null } as Vehicle];

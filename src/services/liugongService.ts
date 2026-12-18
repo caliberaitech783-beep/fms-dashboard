@@ -5,7 +5,7 @@ import type { ReportPreview, ReportType } from "../types/reports";
 import { filterVehicles } from "../utils/filters";
 import { getWorkbookModelName } from "../constants/modelMake";
 const base = (import.meta.env.VITE_AUTH_API_BASE_URL ?? "https://cmll-fms-api-b3-783.azurewebsites.net/api").replace(/\/$/, "");
-interface DailyRow { intervals?: number; firstReading?: string; idleSource?: string; distanceKm?: number; efficiency?: number; lifts?: number; serialNumber: string; engineHours: number | null; workingHours: number | null;
+interface DailyRow { energyKwh?: number; chargedKwh?: number; chargeHours?: number; batteryPercent?: number; intervals?: number; firstReading?: string; idleSource?: string; distanceKm?: number; efficiency?: number; lifts?: number; serialNumber: string; engineHours: number | null; workingHours: number | null;
   idleHours: number | null; fuelLitres: number | null; fuelRate: number | null;
   idlePercent: number | null; workPercent: number | null; daysReported: number; lastSyncAt: string | null }
 interface Payload { byShift?: {shift:string; rows:DailyRow[]}[]; start?: string; end?: string; vehicles: Vehicle[]; rows?: DailyRow[]; notice?: string; generatedAt?: string; integration?: IntegrationSource }
@@ -53,24 +53,33 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
     if (live && !data.start) throw new Error("LiuGong shift data is unavailable.");
     const vehicles = (await applyEquipmentMaster(data.vehicles, "LiuGong")).map(v => ({ ...v, modelNumber: getWorkbookModelName(v.assetType, v.company, v.modelNumber) }));
     const selected = filterVehicles(vehicles, filters);
+    const electric = selected.some(v=>v.electric);
+    const onlyElectric = electric && selected.every(v=>v.electric);
+    if (electric) {
+      const index = columns.indexOf("Fuel (L)");
+      columns.splice(index, onlyElectric ? 2 : 0, "Energy used (kWh)", ...(live ? ["Charged (kWh)", "Battery (%)"] : ["Charging (h)"]));
+      if (onlyElectric && live) columns.splice(columns.indexOf("km/L"),1);
+    }
     const groups = data.byShift ?? [{shift, rows:data.rows ?? []}];
     if (data.byShift) columns.splice(2,0,"Shift");
     const bySerial = new Map(data.rows?.map(r => [r.serialNumber, r]));
     const count = selected.filter(v => ((live ? bySerial.get(v.trackerId)?.intervals : bySerial.get(v.trackerId)?.daysReported) ?? 0) > 0).length;
     const coverage = count ? count + " of " + selected.length + " machines have readings." :
       live ? "No measured intervals yet. Two distinct readings inside the period are required." : "No daily readings received for these dates. Try the previous completed day.";
-    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: [coverage, data.notice].filter(Boolean).join(" "),
+    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: [coverage, electric && live && "EV charging and energy use are separate. LET600 reports charging only. Missing measurements appear as dashes.", data.notice].filter(Boolean).join(" "),
       period: { date: filters.dateFrom, shift: live ? shift : "ALL_DAY", start: data.start ?? `${filters.dateFrom}T00:00:00+05:30`,
         end: data.end ?? `${filters.dateTo}T23:59:59+05:30`, timezone: "Asia/Kolkata" },
       rows: groups.flatMap(group => selected.map(v => { const r = group.rows.find(item=>item.serialNumber===v.trackerId); return {
         ...(data.byShift ? { Shift:group.shift } : {}),
-        "Door no": v.doorNumber ?? null, "Machine S/N": v.trackerId, "Product group": v.assetCategory === "Truck" ? "Mining Truck" : "Excavator",
+        "Door no": v.doorNumber ?? null, "Machine S/N": v.trackerId, "Product group": v.assetType === "Loader" ? "Pay Loader" : v.electric ? "Electric Tipper" : v.assetCategory === "Truck" ? "Mining Truck" : "Excavator",
         Model: v.modelNumber, Site: v.siteName || null, "Engine hours": r?.engineHours ?? null,
         "Working hours": r?.workingHours ?? null, "Idle hours": r?.idleHours ?? null,
-        "Fuel (L)": r?.fuelLitres ?? null, "Avg fuel (L/h)": r?.fuelRate ?? null,
+        ...(electric ? {"Energy used (kWh)":r?.energyKwh ?? null,
+          ...(live ? {"Charged (kWh)":r?.chargedKwh ?? null, "Battery (%)":r?.batteryPercent ?? null} : {"Charging (h)":r?.chargeHours ?? null})} : {}),
+        ...(!onlyElectric ? {"Fuel (L)": v.electric ? null : r?.fuelLitres ?? null, "Avg fuel (L/h)": v.electric ? null : r?.fuelRate ?? null} : {}),
         "Work (%)": r?.workPercent ?? null, "Idling (%)": r?.idlePercent ?? null,
         ...(live ? {
-          "Distance (km)":r?.distanceKm ?? null, "km/L":r?.efficiency ?? null, "Lifts":r?.lifts ?? null,
+          "Distance (km)":r?.distanceKm ?? null, ...(!onlyElectric ? {"km/L":v.electric ? null : r?.efficiency ?? null} : {}), "Lifts":r?.lifts ?? null,
           "Idle source":r?.idleSource ?? null, "Intervals":r?.intervals ?? 0,
           "First reading (IST)":local(r?.firstReading), "Last reading (IST)":local(r?.lastSyncAt)
         } : {"Days reported": r?.daysReported ?? 0, "Last sync": r?.lastSyncAt ?? null}),

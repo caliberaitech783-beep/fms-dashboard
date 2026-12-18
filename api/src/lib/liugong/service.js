@@ -8,10 +8,10 @@ function vehicles(selectedFleet = fleet) {
   return selectedFleet.map(m => ({ id: `liugong-${m.serialNumber}`, vehicleNumber: m.serialNumber, doorNumber: m.doorNumber,
     source: "LIUGONG_NBI_LIVE", trackerId: m.serialNumber, trackerProvider: "LiuGong NBI",
     company: "LiuGong", assetCategory: m.productGroup === "Mining Truck" ? "Truck" : "HEMM",
-    assetType: m.productGroup === "Mining Truck" ? "Haul Pack" : "Excavator", modelNumber: m.model,
+    electric: !!m.electric, assetType: m.productGroup === "Pay Loader" ? "Loader" : m.productGroup === "Mining Truck" ? (m.electric ? "Tipper" : "Haul Pack") : "Excavator", modelNumber: m.model,
     siteId: m.siteId !== undefined ? m.siteId : (m.location === "Sasti" ? "site-wcl-sasti-ocm" : "site-wcl-gauri-pauni"),
     siteName: m.siteName ?? (m.location === "Sasti" ? "Sasti OCM" : "Gauri Pauni OCM"), contractType: null,
-    fuelMeasurementUnit: m.productGroup === "Mining Truck" ? "km/L" : "L/hr",
+    fuelMeasurementUnit: m.electric ? "Unknown" : m.productGroup === "Mining Truck" ? "km/L" : "L/hr",
     status: "unknown", active: true, capacityM3: null, commissioningDate: null,
     fuelTankCapacityLitres: null, standardFuelNorm: null }));
 }
@@ -25,15 +25,16 @@ function rowsFrom(value) {
   }
   return [];
 }
-function normalizeDaily(row) {
+function normalizeDaily(row, electric = false) {
   const s = row.static || row.statistics || row;
   const date = String(s.dateFormate || row.public?.dateFormate || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   return { date, engineHours: number(s.workingHours), workingHours: number(s.jobHours),
-    idleHours: number(s.idleTime ?? s.engineIdleTime), fuelLitres: number(s.oilConsumes) };
+    idleHours: number(s.idleTime ?? s.engineIdleTime), fuelLitres: electric ? null : number(s.oilConsumes),
+    ...(electric ? {energyKwh:number(s.energyConsumes),chargeHours:number(s.chargeTime)} : {}) };
 }
 function summarize(rows) {
-  const sum = key => { const values = rows.map(r => r[key]).filter(v => v !== null); return values.length ? round(values.reduce((a,b) => a+b,0)) : null; };
+  const sum = key => { const values = rows.map(r => r[key]).filter(Number.isFinite); return values.length ? round(values.reduce((a,b) => a+b,0)) : null; };
   const engineHours = sum("engineHours"), workingHours = sum("workingHours"), idleHours = sum("idleHours"), fuelLitres = sum("fuelLitres");
   // Rates require matching inputs on every included day.
   const complete = keys => rows.length && rows.every(r => keys.every(k => r[k] !== null));
@@ -41,6 +42,13 @@ function summarize(rows) {
     fuelRate: complete(["fuelLitres", "engineHours"]) ? ratio(fuelLitres, engineHours) : null,
     workPercent: complete(["workingHours", "engineHours"]) ? ratio(workingHours, engineHours, 100) : null,
     idlePercent: complete(["idleHours", "engineHours"]) ? ratio(idleHours, engineHours, 100) : null };
+}
+function electricTotals(rows) {
+  const sum = field => {
+    const values = rows.map(row=>row[field]).filter(Number.isFinite);
+    return values.length ? round(values.reduce((a,b)=>a+b,0)) : null;
+  };
+  return {energyKwh:sum("energyKwh"), chargeHours:sum("chargeHours")};
 }
 let token, expires = 0;
 // Serialize daily and live requests, including login, within the timer host.
@@ -109,7 +117,7 @@ async function synchronize(options = {}) {
       });
       const fresh = rowsFrom(data)
         .filter(row => !row.public?.overallUnitSn || row.public.overallUnitSn === m.serialNumber)
-        .map(normalizeDaily)
+        .map(row => normalizeDaily(row,m.electric))
         .filter(row => row && row.date >= firstDate && row.date <= day(now) && hasReading(row));
       if (!fresh.length) throw Object.assign(new Error("No readings"), {code:"empty"});
       const prior = await storage.loadSnapshot(m.serialNumber);
@@ -131,7 +139,7 @@ async function synchronize(options = {}) {
   }
   return { configured: true, updated, failures, reasons };
 }
-const metrics = ["engineHours", "workingHours", "idleHours", "fuelLitres"];
+const metrics = ["engineHours", "workingHours", "idleHours", "fuelLitres", "energyKwh", "chargeHours"];
 const hasReading = row => metrics.some(field => Number.isFinite(row[field]));
 async function report(from, to, storage = store, selectedFleet = fleet) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}-\d{2}$/.test(to || "") || from > to)
@@ -140,7 +148,8 @@ async function report(from, to, storage = store, selectedFleet = fleet) {
   return { generatedAt: new Date().toISOString(), vehicles: vehicles(selectedFleet),
     rows: selectedFleet.map((m,i) => { const snapshot = snapshots[i];
       const rows = (snapshot?.payload?.rows || []).filter(r => r.date >= from && r.date <= to && hasReading(r));
-      return { serialNumber: m.serialNumber, ...summarize(rows), daysReported: rows.length,
+      return { serialNumber: m.serialNumber, ...summarize(rows),
+        ...(m.electric ? {fuelLitres:null, fuelRate:null, ...electricTotals(rows)} : {}), daysReported: rows.length,
         lastSyncAt: snapshot?.fetchedAt || null }; }),
     notice: `${snapshots.some(s => s?.payload?.rows?.length) ? "" : "No saved readings yet. Backend daily synchronization is pending or failed. "}LiuGong daily totals only. Today may be incomplete. Missing days are not estimated; distance, km/L and driver data are unavailable. Historical coverage grows as daily data is collected.` };
 }

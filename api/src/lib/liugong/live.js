@@ -12,12 +12,18 @@ function normalize(equipment, now, fleet = service.fleet) {
     if (!allowed.has(serial)) continue;
     const row = {serial};
     for (const [name,field,property] of [
+      ["charged","cumulativeChargeCapacity","cumulativeChargeCapacity"],
+      ["charged","CumulativeChargeCapacity","CumulativeChargeCapacity"],
+      ["energy","BatteryCumulativeDisChargedenergy","BatteryCumulativeDisChargedenergy"],
+      ["soc","BatteryStateOfChargePercent","BatteryStateOfChargePercent"],
       ["engine","CumulativeHours","Hour"], ["idle","CumulativeIdleHours","Hour"],
       ["fuel","FuelConsumed","FuelConsumed"], ["km","DistanceOdometer","DistanceOdometer"],
       ["rpm","EngineSpeed","EngineSpeed"], ["speed","Speed","Speed"], ["lifts","LiftTimes","LiftTimes"]
     ]) {
       const metric = item[field], time = Date.parse(metric?.datetime ?? metric?.dateTime), value = metric?.[property];
       if (!Number.isFinite(time) || time > now || now-time > 15*60000) continue;
+      if ((name === "charged" || name === "energy") && !/^(kwh|kilowatt-hour)$/i.test(metric.units)) continue;
+      if (name === "soc" && Number(value)>100) continue;
       if (name === "fuel" && metric.fuelUnits && !/^lit(er|re)s?$/i.test(metric.fuelUnits)) continue;
       if (value != null && String(value).trim() && Number.isFinite(Number(value)) && Number(value)>=0)
         row[name] = [time, Number(value)];
@@ -35,6 +41,7 @@ function diagnostics(equipment, fleet, now) {
   return fleet.map(({serialNumber:serial})=>{
     const entries = equipment.filter(item=>serialOf(item)===serial);
     const times = entries.flatMap(item=>["CumulativeHours","CumulativeIdleHours","FuelConsumed",
+      "cumulativeChargeCapacity","CumulativeChargeCapacity","BatteryCumulativeDisChargedenergy","BatteryStateOfChargePercent",
       "DistanceOdometer","EngineSpeed","Speed","LiftTimes"].map(k=>Date.parse(item[k]?.datetime ?? item[k]?.dateTime))).filter(Number.isFinite);
     const last = times.length ? Math.max(...times) : null;
     const reason = recent.has(serial) ? "recent" : !entries.length ? "absent" : !last ? "no timestamp"
@@ -97,6 +104,7 @@ function windows(from,to,shift,startTime,stopTime) {
 
 function summarize(serialNumber, samples, ranges) {
   const sums = {}, times = new Set();
+  let soc=null;
   let estimated=false, intervals=0, lastSyncAt=null;
   for (const [start,end] of ranges) {
     const series = name => {
@@ -141,8 +149,9 @@ function summarize(serialNumber, samples, ranges) {
       }
     }
     if (engine==null || idle>engine) idle=null;
-    const metrics={engineHours:engine, fuelLitres:fuel, distanceKm:distance, idleHours:idle, lifts:delta("lifts")};
-    for (const name of ["engine","fuel","km","idle","lifts"]) for (const [time] of series(name)) times.add(time);
+    soc=series("soc").at(-1)?.[1] ?? soc;
+    const metrics={energyKwh:delta("energy"),chargedKwh:delta("charged"),engineHours:engine, fuelLitres:fuel, distanceKm:distance, idleHours:idle, lifts:delta("lifts")};
+    for (const name of ["engine","fuel","km","idle","lifts","energy","charged","soc"]) for (const [time] of series(name)) times.add(time);
     if (!Object.values(metrics).some(v=>v!=null)) continue;
     intervals++;
     for (const [key,value] of Object.entries(metrics)) if (value!=null) {
@@ -154,7 +163,7 @@ function summarize(serialNumber, samples, ranges) {
   const complete = key => sums[key+"Count"]===intervals ? total(key) : null;
   const engine=complete("engineHours"), idle=complete("idleHours"), fuel=complete("fuelLitres");
   if (times.size) lastSyncAt=new Date(Math.max(...times)).toISOString();
-  return {serialNumber, engineHours:total("engineHours"), idleHours:total("idleHours"),
+  return {serialNumber, energyKwh:total("energyKwh"), chargedKwh:total("chargedKwh"), batteryPercent:soc, engineHours:total("engineHours"), idleHours:total("idleHours"),
     workingHours:engine!=null && idle!=null ? round(engine-idle) : null,
     fuelLitres:total("fuelLitres"), distanceKm:total("distanceKm"), lifts:total("lifts"),
     fuelRate:sums.missingRate ? null : ratio(fuel,engine), efficiency:sums.missingEfficiency ? null : ratio(complete("distanceKm"),fuel),

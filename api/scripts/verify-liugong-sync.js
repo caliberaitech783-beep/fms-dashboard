@@ -22,6 +22,13 @@ async function main() {
   });
   const equipment = await listEquipment();
   const roster = require("../src/lib/liugong/roster").subscribedFleet(equipment);
+  const electric = roster.filter(row=>row.electric);
+  const evSites = electric.reduce((counts,row)=>{
+    const group = row.siteId+" "+row.productGroup;
+    counts[group]=(counts[group]||0)+1;
+    return counts;
+  },{});
+  console.log(JSON.stringify({evSites,evDoors:new Set(electric.map(row=>row.doorNumber)).size}));
   const serials = new Set(roster.map(row => key(row.serialNumber)));
   const selected = roster.filter(row => service.fleet.some(m=>m.serialNumber === row.serialNumber));
   const excluded = equipment.filter(r=>r.subscription==="Not subscribed");
@@ -32,13 +39,15 @@ async function main() {
     .then(()=>true,error=>{console.warn("OEM audit delayed",Number(error.statusCode)||0);return false;});
   const liveCheck = !selected.length || verifyLive(store, selected).then(()=>true,()=>false);
   await verifyScania(settings,equipment,key,today).catch(() => console.warn("Scania verification unavailable"));
+  const evBefore = await service.report(from,today,store,electric);
+  const evMissing = electric.filter((_,i)=>evBefore.rows[i].energyKwh==null);
   const before = await service.report(from, today, store, selected);
   const missing = selected.filter((_,i) => before.rows[i].daysReported < 13);
-  if (missing.length) {
+  if (missing.length || evMissing.length) {
     for (const {name,value} of settings) {
       if (["LIUGONG_ACCESS_KEY","LIUGONG_ACCESS_SECRET"].includes(name)) process.env[name] = value;
     }
-    const result = await service.synchronize({fleet:missing});
+    const result = await service.synchronize({fleet:[...evMissing,...missing]});
     console.log(JSON.stringify({recovery:result.updated,failed:result.failures.length,reasons:result.reasons}));
   }
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -52,6 +61,9 @@ async function main() {
         if (row.date >= from && row.date <= today && (row.fuelLitres !== null || row.engineHours !== null)) dailyCoverage[row.date] = (dailyCoverage[row.date] || 0) + 1;
       }
       console.log(JSON.stringify({ dailyCoverage, savedDays:report.rows.map(r=>r.daysReported) }));
+      const evReport = await service.report(from,today,store,electric);
+      console.log(JSON.stringify({evWithEnergy:evReport.rows.filter(r=>r.energyKwh!=null).length,
+        evDiesel:evReport.rows.filter(r=>r.fuelLitres!=null).length}));
       await coverage;
       if (!await liveCheck) throw Error("LiuGong live readings unavailable");
       const db = require("../src/lib/oem/background");
