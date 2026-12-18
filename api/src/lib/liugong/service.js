@@ -78,6 +78,10 @@ async function authenticate(request) {
   })().finally(() => { login = null; });
   await login;
 }
+async function deviceList() {
+  await authenticate(post);
+  return rowsFrom(await post("/open/OpenOutImp/devList",{}));
+}
 async function liveEquipment(selected = fleet) {
   if (!process.env.LIUGONG_ACCESS_KEY || !process.env.LIUGONG_ACCESS_SECRET) throw Error("LiuGong is not configured");
   await authenticate(post);
@@ -140,4 +144,4 @@ async function report(from, to, storage = store, selectedFleet = fleet) {
         lastSyncAt: snapshot?.fetchedAt || null }; }),
     notice: `${snapshots.some(s => s?.payload?.rows?.length) ? "" : "No saved readings yet. Backend daily synchronization is pending or failed. "}LiuGong daily totals only. Today may be incomplete. Missing days are not estimated; distance, km/L and driver data are unavailable. Historical coverage grows as daily data is collected.` };
 }
-module.exports = { liveEquipment, fleet, vehicles, normalizeDaily, summarize, synchronize, report, rowsFrom };
+module.exports = { deviceList, liveEquipment, fleet, vehicles, normalizeDaily, summarize, synchronize, report, rowsFrom };
