@@ -20,7 +20,11 @@ async function requestReport(query, store = db) {
   if (store === db) values.rosterRevision = require("../vehicles/equipmentRoster").rosterRevision(await require("../vehicles/equipmentMasterStore").listEquipment());
   if (/sasti/i.test(values.site)) values.snapshotVersion = 1;
   const key = 'report:' + JSON.stringify(values), id = store.hash(key);
-  const cached = await store.read(key);
+  // A retiring worker can finish a newly queued Sasti job during an Azure rollout.
+  // Preserve the stored result, but requeue it if the worker omitted snapshot processing.
+  const compatible = saved => !values.snapshotVersion || saved?.value.frozen || saved?.value.snapshotVersion === values.snapshotVersion;
+  const saved = await store.read(key);
+  const cached = compatible(saved) ? saved : null;
   const stop = values.stopTime ? Date.parse(values.stopTime) : Date.parse(values.date + "T23:59:59+05:30");
   const fresh = cached && (Date.now() - Date.parse(cached.savedAt) < 300000 || !cached.value.snapshotRetry && stop < Date.now() - 3600000 && Date.parse(cached.savedAt) > stop + 3600000);
   if (!fresh) {
@@ -31,7 +35,7 @@ async function requestReport(query, store = db) {
     else if (existing.status === "complete") await store.replace(entity, existing.etag);
   }
   const previous = !cached && values.stopTime && Math.abs(Date.now()-Date.parse(values.stopTime)) < 600000 ? await store.read(liveKey(values)) : null;
-  const available = cached || (previous && Date.parse(previous.value.period?.end) <= stop ? previous : null);
+  const available = cached || (previous && compatible(previous) && Date.parse(previous.value.period?.end) <= stop ? previous : null);
   if (available) return { status:200, report:{ ...available.value, processing: !fresh, notice:[available.value.notice, `Loaded from FMS database. Last saved: ${available.savedAt}.`, !fresh && "A background refresh is queued; the displayed report retains its saved reporting period."].filter(Boolean).join(" ") } };
   const job = await store.get("JOB", id);
   const waiting = job?.dueAt > Date.now();
