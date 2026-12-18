@@ -18,10 +18,11 @@ async function requestReport(query, store = db) {
   const values = reportQuery(query);
   // Invalidate saved reports whenever Equipment Master membership or mapping changes.
   if (store === db) values.rosterRevision = require("../vehicles/equipmentRoster").rosterRevision(await require("../vehicles/equipmentMasterStore").listEquipment());
+  if (/sasti/i.test(values.site)) values.snapshotVersion = 1;
   const key = 'report:' + JSON.stringify(values), id = store.hash(key);
   const cached = await store.read(key);
   const stop = values.stopTime ? Date.parse(values.stopTime) : Date.parse(values.date + "T23:59:59+05:30");
-  const fresh = cached && (Date.now() - Date.parse(cached.savedAt) < 300000 || stop < Date.now() - 3600000 && Date.parse(cached.savedAt) > stop + 3600000);
+  const fresh = cached && (Date.now() - Date.parse(cached.savedAt) < 300000 || !cached.value.snapshotRetry && stop < Date.now() - 3600000 && Date.parse(cached.savedAt) > stop + 3600000);
   if (!fresh) {
     const entity = { partitionKey:"JOB", rowKey:id, key, query:JSON.stringify(values), dueAt:Date.now(), leaseUntil:0, attempts:0, status:"queued" };
     const existing = await store.get("JOB", id);

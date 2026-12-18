@@ -645,6 +645,9 @@ async function loadDriverStandstillReport(request) {
       "Coasting (%)",
       "Avg diesel (l/h)",
     ];
+    const notices = /sasti/i.test(reportSite)
+      ? await require("../lib/volvo/sastiSnapshots").recoverSnapshots(client, historyVehicles, rows, window)
+      : [];
     const reportRows = rows.map((row) => ({
       "Vehicles": row.vehicle,
       "Drivers": row.driver,
@@ -665,7 +668,6 @@ async function loadDriverStandstillReport(request) {
       reportRows.push({ ...Object.fromEntries(columns.map(column => [column, null])),
         Vehicles: vehicle.vehicleNumber, Drivers: "Unknown", "Fuel consumed (litres)": null });
     }
-    const notices = [];
     if (reportRows.length > rows.length) notices.push(`${reportRows.length} Equipment Master vehicles shown; ${rows.length} have measured shift data. Missing OEM readings are shown as dashes, not zero.`);
     if (dateResolution.fallbackApplied) {
       notices.push(`The selected demo date ${requestedDate} is outside Volvo's live history window. Showing ${date} instead.`);
@@ -685,6 +687,7 @@ async function loadDriverStandstillReport(request) {
       generatedAt: new Date().toISOString(),
       columns,
       rows: reportRows,
+      snapshotRetry: notices.some(message => message.includes('snapshot check delayed')),
       live: true,
       source: "VOLVO_RFMS_HISTORY",
       period: {
