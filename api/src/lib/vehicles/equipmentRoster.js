@@ -22,7 +22,7 @@ function equipmentSite(row) {
 }
 function selectEquipment(rows, oem, apiVins=[]) {
  const known = new Set(apiVins.map(key));
- return rows.filter(row=>equipmentOem(row,known.has(key(row.serialNumber)) ? oem : null)===oem);
+ return rows.filter(row=>row.subscription !== "Not subscribed" && equipmentOem(row,known.has(key(row.serialNumber)) ? oem : null)===oem);
 }
 function rosterRevision(rows) {
  return createHash('sha256').update('equipment-subscriptions-v3-sasti19:').update(JSON.stringify([...rows].sort((a,b)=>key(a.serialNumber).localeCompare(key(b.serialNumber))))).digest('hex');

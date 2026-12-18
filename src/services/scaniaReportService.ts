@@ -314,6 +314,7 @@ export async function fetchScaniaDriverStandstillReport(
           { retryable: details?.retryable, status: response.status },
         );
       }
+      if (response.status === 202) return pendingScania(false);
       if (!isScaniaReportResponse(payload)) {
         return errorPreview(
           filters,
@@ -386,7 +387,7 @@ function scaniaShiftRequest(filters: DashboardFilters): ScaniaRequestResult {
       },
     };
   }
-  const window = scaniaShiftWindow(filters.dateTo, filters.shift);
+  const window = scaniaShiftWindow(filters.shift === 'C' && filters.timePeriodMode === 'schedule' ? filters.dateFrom : filters.dateTo, filters.shift);
   return {
     body: {
       site: mappedSite ?? "All Sites",
@@ -419,7 +420,7 @@ export async function fetchScaniaShiftSummaryReport(
     };
   }
 
-  const cacheKey = `shift:${JSON.stringify(request.body)}`;
+  const cacheKey = `shift:${session.token}:${JSON.stringify(request.body)}`;
   if (options.forceRefresh) {
     reportCache.delete(cacheKey);
   } else {
@@ -465,6 +466,7 @@ export async function fetchScaniaShiftSummaryReport(
         await new Promise((resolve) => setTimeout(resolve, 1_200));
       }
       if (!response) throw new Error("Scania shift report request did not start.");
+      if (response.status === 202) return pendingScania(true);
       if (!isScaniaShiftSummaryResponse(payload)) {
         return {
           ...errorPreview(
@@ -510,7 +512,7 @@ export async function fetchScaniaShiftSummaryReport(
           emptyReason: payload.meta.emptyReason ?? null,
         },
         notice: payload.meta.emptyReason
-          ?? `Latest cumulative Scania RFMS snapshots are assigned by imported site and Asia/Kolkata event time.${eventDateText}`,
+          ?? `Calculated from saved Scania readings within the selected shift.${eventDateText}`,
       };
       reportCache.set(cacheKey, { expiresAt: Date.now() + REPORT_CACHE_MS, preview });
       return preview;
@@ -572,4 +574,10 @@ export async function fetchScaniaIntegrationStatus(): Promise<IntegrationSource>
   } catch {
     return fallback;
   }
+}
+
+function pendingScania(summary: boolean): ReportPreview {
+  return { reportType:summary ? "Shift-wise Fuel Report" : "Driverwise Standstill Tracking",
+    generatedAt:new Date().toISOString(), columns:[], rows:[], processing:true,
+    notice:"Scania readings are being collected in the background. This page checks automatically." };
 }

@@ -4,7 +4,7 @@ const OEM_DEFINITIONS = [
   { name: "Volvo", prefix: "VOLVO", implemented: true },
   { name: "Scania", prefix: "SCANIA", implemented: true },
   { name: "Eicher", prefix: "EICHER", implemented: true },
-  { name: "LiuGong", prefix: "LIUGONG", implemented: false },
+  { name: "LiuGong", prefix: "LIUGONG", implemented: true },
   { name: "TataHitachi", prefix: "TATA_HITACHI", implemented: false },
   { name: "Case", prefix: "CASE", implemented: true },
   { name: "Komatsu", prefix: "KOMATSU", implemented: false },

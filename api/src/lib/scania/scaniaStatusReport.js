@@ -41,7 +41,7 @@ async function generateScaniaStatusReport(input, options = {}) {
   // Resolve against the selected period even if a truck is absent from the live snapshot.
   const roster = options.equipment ? scaniaRoster(options.equipment, result.records.map(eventVin)) : options.importedVehicles || [];
   const masters = new Map(roster
-    .filter((vehicle) => vehicle.vin && importedVehicleMatchesSite(vehicle, request.siteMapping))
+    .filter((vehicle) => vehicle.vin && (options.allSites || importedVehicleMatchesSite(vehicle, request.siteMapping)))
     .map((vehicle) => [key(vehicle.vin), vehicle]));
   const grouped = new Map();
   for (const record of result.records || []) {

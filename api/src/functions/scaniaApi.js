@@ -1,6 +1,6 @@
 const { listEquipment } = require("../lib/vehicles/equipmentMasterStore");
-const { scaniaRoster, linkSnapshot } = require("../lib/scania/scaniaRoster");
-const { rosterRevision, key } = require("../lib/vehicles/equipmentRoster");
+const { linkSnapshot } = require("../lib/scania/scaniaRoster");
+
 const { app } = require("@azure/functions");
 const { timingSafeEqual } = require("node:crypto");
 const { loadLocalEnv } = require("../lib/loadLocalEnv");
@@ -14,11 +14,7 @@ const {
   createScaniaClientFromEnv,
   endpointForLog,
 } = require("../lib/scania/scaniaClient");
-const {
-  validateReportInput,
-} = require("../lib/scania/scaniaVehicleEvaluation");
-const { generateScaniaStatusReport } = require("../lib/scania/scaniaStatusReport");
-const { buildScaniaShiftSummary } = require("../lib/scania/scaniaShiftSummary");
+const { storedReport } = require("../lib/scania/storedReport");
 const {
   clearScaniaLiveCache,
   getLiveScaniaSnapshot,
@@ -27,13 +23,10 @@ const {
 const { synchronizeScaniaAnalytics } = require("../lib/scania/scaniaAnalyticsSync");
 const {
   listSnapshotMetadata,
-  loadSnapshot,
-  saveSnapshot,
 } = require("../lib/scania/scaniaAnalyticsStore");
 
 const LIVE_ROLES = new Set(["Super Admin", "Management", "Fleet Manager"]);
-let shiftStatusCache = null;
-let pendingShiftStatus = null;
+
 
 function allowedOrigin(request) {
   const configured = (process.env.ALLOWED_ORIGINS || "https://fms.cmll.in")
@@ -382,7 +375,7 @@ async function handlePositions(request, context) {
 async function handleStatus(request, context) {
   return withLiveActor(request, "status", async (actor) => {
     const logger = createLogger(context);
-    const snapshot = await getLiveScaniaSnapshot({ allowBootstrap: true });
+    const snapshot = await getLiveScaniaSnapshot({ allowBootstrap: false });
     const canViewPrecise = LIVE_ROLES.has(actor.role);
     const requestedVin = queryValue(request, "vin").toUpperCase();
     const statuses = snapshot.telemetry
@@ -412,7 +405,7 @@ async function handleSnapshot(request, context) {
   if (request.method === "OPTIONS") return response(request, 204, null);
   try {
     await requireActor(request);
-    const [snapshot, equipment] = await Promise.all([getLiveScaniaSnapshot({ allowBootstrap: true }), listEquipment()]);
+    const [snapshot, equipment] = await Promise.all([getLiveScaniaSnapshot({ allowBootstrap: false }), listEquipment()]);
     return response(request, 200, linkSnapshot(snapshot, equipment));
   } catch (error) {
     return failureResponse(request, context, error, "snapshot");
@@ -426,7 +419,6 @@ async function handleManualRefresh(request, context) {
       synchronizeScaniaAnalytics(),
     ]);
     clearScaniaLiveCache();
-    shiftStatusCache = null;
     return response(request, 200, {
       ok: true,
       sync,
@@ -452,7 +444,6 @@ async function handleInternalSync(request, context) {
   try {
     const sync = await synchronizeScania();
     clearScaniaLiveCache();
-    shiftStatusCache = null;
     return response(request, 200, { ok: true, sync });
   } catch (error) {
     return failureResponse(request, context, error, "internal synchronization");
@@ -487,37 +478,6 @@ async function handleExceptions(request, context) {
   }, context);
 }
 
-function reportSnapshotResource(body) {
-  const date = String(body?.startTime || "unknown").slice(0, 10);
-  const shift = String(body?.shift || "all").trim().toLowerCase();
-  const site = String(body?.site || "all-sites")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const periodKey = body?.exactPeriod === true
-    ? `-${Buffer.from(`${body.startTime}|${body.stopTime}`).toString("base64url")}`
-    : "";
-  return `shift-history-v3-${date}-${shift}-${site || "all-sites"}${periodKey}`;
-}
-
-function storedReportFallback(snapshot) {
-  const report = snapshot?.payload;
-  if (!report || report.meta?.periodCalculationVersion !== 3 || report.reportType !== "Driverwise Standstill Tracking" || !Array.isArray(report.rows)) {
-    return null;
-  }
-  return {
-    ...report,
-    source: "SCANIA_STORED_REPORT_CACHE",
-    notice: `Scania live service is temporarily unavailable. Showing the last successful report saved ${snapshot.fetchedAt}.`,
-    meta: {
-      ...(report.meta || {}),
-      cacheFallback: true,
-      cachedAt: snapshot.fetchedAt,
-    },
-  };
-}
-
 async function handleVehicleEvaluation(request, context) {
   return withLiveActor(request, "vehicle evaluation report", async () => {
     let body;
@@ -529,69 +489,9 @@ async function handleVehicleEvaluation(request, context) {
         statusCode: 400,
       });
     }
-    const logger = createLogger(context);
-    const equipment = await listEquipment();
-    const resource = reportSnapshotResource(body) + "-master-chassis-" + rosterRevision(equipment);
-    let result;
-    try {
-      result = await generateScaniaStatusReport(body, { equipment });
-      await saveSnapshot(resource, result, {
-        endpoint: result?.meta?.endpoint || "ScaniaDriverwiseStandstillReport",
-        fetchedAt: result.generatedAt,
-        httpStatus: result?.meta?.httpStatus || 200,
-        recordCount: result.rows.length,
-      }).catch((error) => logger("report_cache_save_failed", {
-        kind: error?.kind || "storage",
-        statusCode: error?.statusCode || null,
-      }));
-    } catch (error) {
-      const cached = await loadSnapshot(resource).catch(() => null);
-      result = storedReportFallback(cached);
-      if (!result) throw error;
-      logger("report_cache_fallback", {
-        resource,
-        cachedAt: cached.fetchedAt,
-        rowCount: result.rows.length,
-        liveErrorKind: error?.kind || "upstream",
-        liveHttpStatus: error?.httpStatus || null,
-      });
-    }
-    return response(request, 200, result);
+    const result = await storedReport(body);
+    return response(request, result.processing ? 202 : 200, result);
   }, context);
-}
-
-async function getShiftStatusSnapshot(logger) {
-  const now = Date.now();
-  const ttlMs = Math.max(5, Number(process.env.SCANIA_CACHE_SECONDS || 300)) * 1000;
-  if (shiftStatusCache && shiftStatusCache.expiresAt > now) return shiftStatusCache.result;
-  if (pendingShiftStatus) return pendingShiftStatus;
-  const staleResult = shiftStatusCache?.result || null;
-
-  pendingShiftStatus = (async () => {
-    try {
-      const snapshot = await getLiveScaniaSnapshot({ allowBootstrap: true });
-      const result = {
-        endpoint: "ScaniaVehicleState",
-        status: 200,
-        vehicles: snapshot.vehicles,
-        records: snapshot.telemetry
-          .map((record) => record.rawMetrics.scaniaStatus)
-          .filter(Boolean),
-      };
-      shiftStatusCache = { result, expiresAt: Date.now() + ttlMs };
-      return result;
-    } catch (error) {
-      if (!staleResult) throw error;
-      logger("shift_status_stale_fallback", {
-        kind: error?.kind || "upstream",
-        statusCode: error?.statusCode || null,
-      });
-      return staleResult;
-    }
-  })().finally(() => {
-    pendingShiftStatus = null;
-  });
-  return pendingShiftStatus;
 }
 
 async function handleShiftSummary(request, context) {
@@ -606,42 +506,8 @@ async function handleShiftSummary(request, context) {
       });
     }
 
-    const allSites = String(body.site || "").trim().toLowerCase() === "all sites";
-    const requestDetails = validateReportInput({
-      ...body,
-      site: allSites ? "Sasti OCM" : body.site,
-    });
-    if (allSites) {
-      requestDetails.site = "All Sites";
-      requestDetails.siteMapping = {
-        ...requestDetails.siteMapping,
-        fmsSite: "All Scania sites",
-        fmsSiteId: null,
-        scaniaSite: "All Scania sites",
-      };
-    }
-    const logger = createLogger(context);
-    const statusResult = await getShiftStatusSnapshot(logger);
-    const connected = new Set((statusResult.vehicles || []).map(vehicle => key(vehicle.trackerId)));
-    const scaniaSiteMasters = scaniaRoster(await listEquipment(), [...connected]).filter(row => connected.has(key(row.vin))).map(row => ({...row,vin:key(row.vin)}));
-    const subscribedVins = new Set(scaniaSiteMasters.map(vehicle => vehicle.vin.toUpperCase()));
-    const report = buildScaniaShiftSummary({
-      vehicles: scaniaSiteMasters.map((vehicle) => ({
-        vin: vehicle.vin,
-        customerVehicleName: vehicle.vehicleNumber,
-      })),
-      statuses: statusResult.records.filter(row => subscribedVins.has(String(row.vin || row.VIN || "").toUpperCase())),
-      importedVehicles: scaniaSiteMasters,
-      request: requestDetails,
-    });
-    logger("shift_summary_complete", {
-      statusEndpoint: statusResult.endpoint,
-      apiStatusCount: statusResult.records.length,
-      matchedVehicleCount: report.meta.matchedVehicleCount,
-      site: requestDetails.siteMapping.fmsSite,
-      shift: requestDetails.shift,
-    });
-    return response(request, 200, report);
+    const report = await storedReport(body,true);
+    return response(request, report.processing ? 202 : 200, report);
   }, context);
 }
 
@@ -726,7 +592,6 @@ app.timer("scaniaScheduledSync", {
     try {
       await synchronizeScania();
       clearScaniaLiveCache();
-      shiftStatusCache = null;
     } catch (error) {
       context.error("Scheduled Scania synchronization failed", safeErrorMessage(error, scaniaSecrets()));
     }

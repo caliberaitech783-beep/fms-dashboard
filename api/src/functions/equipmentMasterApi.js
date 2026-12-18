@@ -45,9 +45,19 @@ async function handle(request, context) {
     }
     if (request.method === "GET") {
       const { rows } = await currentRows();
-      return response(request, 200, { rows: fleetView ? reportingEquipment(rows) : rows });
+      if (fleetView) return response(request,200,{rows:reportingEquipment(rows)});
+      const saved = await require("../lib/oem/background").read("last-readings").catch(()=>null);
+      return response(request,200,{rows:require("../lib/vehicles/connection").annotate(rows,saved?.value || {})});
     }
     const body = await request.json().catch(() => null);
+    if (body?.action === "previewWorkbook") {
+      try {
+        const csv = await require("../lib/vehicles/equipmentWorkbook").workbookCsv(body.file);
+        return response(request,200,{csv});
+      } catch {
+        return response(request,400,{message:"Use a plain Excel workbook with the template headers and up to 2,000 rows on the first sheet."});
+      }
+    }
     if (body?.action === "delete" || body?.action === "sync") {
       const { rows, imported } = await currentRows();
       if (body.action === "sync") {
@@ -63,7 +73,13 @@ async function handle(request, context) {
       return response(request, 200, { deleted: deleting.length });
     }
     if (!Array.isArray(body?.rows) || !body.rows.length || body.rows.length > 2000) return response(request, 400, { message: "Supply between 1 and 2,000 equipment records." });
-    const rows = body.rows.map(normalizeEquipment);
+    const previous = body.rows.some(row=>!row?.subscription)
+      ? new Map((await currentRows()).rows.map(r=>[r.id,r.subscription])) : new Map();
+    const rows = body.rows.map(input=>{
+      const row = normalizeEquipment(input);
+      if (!input.subscription && previous.get(row.id)) row.subscription = previous.get(row.id);
+      return row;
+    });
     if (new Set(rows.map(row => row.id)).size !== rows.length) return response(request, 400, { message: "The import contains duplicate serial numbers." });
     // Equipment Master is the subscribed fleet and site assignment authority.
     for (let offset = 0; offset < rows.length; offset += 100) {

@@ -7,6 +7,8 @@ function normalizeEquipment(input) {
   if (!row.equipment || !row.serialNumber) throw Object.assign(new Error("Equipment / door number and serial number are required."), { statusCode: 400 });
   if (Object.values(row).some(value => value.length > 200)) throw Object.assign(new Error("Equipment fields must be 200 characters or fewer."), { statusCode: 400 });
   row.serialNumber = row.serialNumber.toUpperCase();
+  row.subscription = String(input.subscription || "Auto");
+  if (!["Auto", "Subscribed", "Not subscribed"].includes(row.subscription)) throw Object.assign(new Error("Invalid subscription."), { statusCode: 400 });
   row.roadStatus ||= "Unknown";
   if (!ROAD_STATUSES.includes(row.roadStatus)) throw Object.assign(new Error("Road status must be On road, Off road or Unknown."), { statusCode: 400 });
   row.id = createHash("sha256").update(row.serialNumber).digest("hex");

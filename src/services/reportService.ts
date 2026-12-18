@@ -329,7 +329,7 @@ async function buildEicherReport(
     oem: "Eicher",
     live: true,
     source: snapshot.source,
-    notice: "Generated from the Eicher VECV vehicle fuel-data payload.",
+    notice: "Latest saved Eicher VECV readings.",
     meta: {
       rawRecordCount: snapshot.meta?.rawRecordCount ?? snapshot.telemetry.length,
       finalFilteredVehicleCount: rows.length,
@@ -341,7 +341,7 @@ function caseReportTimestamp(date: string, time: string, endOfMinute: boolean): 
   const normalizedTime = /^\d{2}:\d{2}$/.test(time)
     ? `${time}:${endOfMinute ? "59" : "00"}`
     : time;
-  return new Date(`${date}T${normalizedTime}`).toISOString();
+  return new Date(`${date}T${normalizedTime}+05:30`).toISOString();
 }
 
 function caseMetricValue(value: number | null): number | string {
@@ -378,6 +378,8 @@ async function buildCaseReport(
     };
   }
 
+  if (snapshot.processing) return { reportType:"CASE Report",generatedAt:new Date().toISOString(),
+    columns:CASE_REPORT_COLUMNS,rows:[],processing:true,notice:"CASE metrics are being collected in the background." };
   const { filteredVehicles } = await getFilteredPortalData({ ...filters, company: "Case" });
   const identifier = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const metrics = new Map(snapshot.rows.map(row => [identifier(row.machine), row]));
@@ -400,10 +402,10 @@ async function buildCaseReport(
     columns: CASE_REPORT_COLUMNS,
     rows,
     oem: "CASE",
-    period: { date: filters.dateFrom, shift: filters.shift, site: filters.siteId === "All" ? "All sites" : filters.siteId.replace(/^site-(wcl|ncl)-/, "").replace(/-/g, " "), start: caseReportTimestamp(filters.dateFrom, filters.timeFrom || "00:00", false), end: caseReportTimestamp(filters.dateTo, filters.timeTo || "23:59", true), timezone: "Asia/Kolkata" },
+    period: { date: filters.dateFrom, shift: filters.shift, site: filters.siteId === "All" ? "All sites" : filters.siteId.replace(/^site-(wcl|ncl)-/, "").replace(/-/g, " "), start: snapshot.period.from, end: snapshot.period.to, timezone: "Asia/Kolkata" },
     live: true,
     source: snapshot.source,
-    notice: "Generated from live CASE Equipment, Cumulative Fuel Used, Cumulative Operating Hours and Cumulative Idle Hours APIs. Fuel is in litres, Working and Idle are hours, and Utilization is percent. Missing API values are shown as --.",
+    notice: "Generated from saved CASE readings. Fuel is in litres, Working and Idle are hours, and Utilization is percent. Missing API values are shown as --.",
     meta: {
       rawRecordCount: snapshot.equipmentCount,
       finalFilteredVehicleCount: rows.length,
@@ -421,8 +423,11 @@ async function buildShiftWiseFuelReport(
 
   const data = await getFilteredPortalData({ ...filters, shift: "All" });
   const vehicleById = new Map(data.vehicles.map((vehicle) => [vehicle.id, vehicle]));
-  const selectedShift = filters.shift === "All" ? null : filters.shift as ShiftCode;
-  const records = data.filteredRecords
+  const selectedShift = filters.shift === "All" || filters.shift === "ALL_DAY" ? null : filters.shift as ShiftCode;
+  const periods = await dashboardPeriodRecords(filters, data.filteredVehicles, data.records, data.filteredRecords);
+  if (periods.notice?.includes("still processing")) return {reportType:"Shift-wise Fuel Report", generatedAt:new Date().toISOString(), columns:SHIFT_REPORT_COLUMNS, rows:[], processing:true, notice:periods.notice};
+  const records = periods.records
+    .filter(record=>record.source === "DUMMY_SAMPLE" || record.engineHours != null || record.fuelConsumedLitres != null)
     .map((record) => {
       if (record.shift !== "UNKNOWN") return record;
       const vehicle = vehicleById.get(record.vehicleId);
@@ -452,7 +457,7 @@ async function buildShiftWiseFuelReport(
     .sort(([left], [right]) => shiftOrder.indexOf(left) - shiftOrder.indexOf(right))
     .map(([shift, shiftRecords]) => {
       const latestByVehicle = latestRecordsByVehicle(shiftRecords);
-      const totals = sumRecords(recordsForShiftTotals(shiftRecords));
+      const totals = sumRecords(shiftRecords);
       return shiftReportRow({
         shift: shiftLabel(shift),
         site: selectedSiteLabel(filters, data.sites),
@@ -476,7 +481,7 @@ async function buildShiftWiseFuelReport(
     rows,
     live,
     notice: live
-      ? "Live Volvo rows use each vehicle's latest cumulative RFMS snapshot, assigned by mapped site and Asia/Kolkata event time."
+      ? periods.notice || "Generated from saved shift readings."
       : "Generated from normalized period records.",
   };
 }
@@ -512,6 +517,8 @@ async function buildScaniaShiftWiseFuelReport(
     previews.push(...batchPreviews);
   }
 
+  const waiting = previews.find(item=>item.processing);
+  if (waiting) return waiting;
   const successful = previews.filter((preview) => preview.live && !preview.error && preview.rows.length);
   if (!successful.length) {
     const firstError = previews.find((preview) => preview.error)?.error;
@@ -537,7 +544,7 @@ async function buildScaniaShiftWiseFuelReport(
     source: "SCANIA_LIVE_API",
     notice: failures
       ? `${successful.length} Scania site/shift reports loaded; ${failures} could not be loaded. Retry or narrow the filters for details.`
-      : "Generated from Scania live cumulative RFMS snapshots, imported site mappings, and Asia/Kolkata event-time shifts.",
+      : "Generated from saved Scania shift intervals.",
   };
 }
 
@@ -559,12 +566,6 @@ function latestRecordsByVehicle(records: FleetTelemetryRecord[]): Map<string, Fl
     if (!current || record.timestamp > current.timestamp) latest.set(record.vehicleId, record);
   });
   return latest;
-}
-
-function recordsForShiftTotals(records: FleetTelemetryRecord[]): FleetTelemetryRecord[] {
-  const periodRecords = records.filter((record) => record.source === "DUMMY_SAMPLE");
-  const liveRecords = records.filter((record) => record.source !== "DUMMY_SAMPLE");
-  return [...periodRecords, ...latestRecordsByVehicle(liveRecords).values()];
 }
 
 function shiftReportRow(values: {
@@ -613,8 +614,9 @@ function shiftLabel(shift: ShiftCode | undefined): string {
 function shiftCoverage(records: FleetTelemetryRecord[]): string {
   const sources = new Set(records.map((record) => record.source));
   const labels: string[] = [];
-  if (sources.has("VOLVO_RFMS_LIVE")) labels.push("Volvo live cumulative snapshot");
-  if (sources.has("SCANIA_RFMS_LIVE")) labels.push("Scania live cumulative snapshot");
+  if (sources.has("VOLVO_RFMS_LIVE")) labels.push("Volvo shift readings");
+  if (sources.has("SCANIA_RFMS_LIVE")) labels.push("Scania shift readings");
+  if (sources.has("LIUGONG_NBI_LIVE")) labels.push("LiuGong readings");
   if (sources.has("EICHER_VECV_LIVE")) labels.push("Eicher live location snapshot");
   if (sources.has("DUMMY_SAMPLE")) labels.push("Sample period data");
   return labels.join(" + ") || "No source";
