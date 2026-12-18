@@ -78,10 +78,10 @@ async function authenticate(request) {
   })().finally(() => { login = null; });
   await login;
 }
-async function liveEquipment() {
+async function liveEquipment(selected = fleet) {
   if (!process.env.LIUGONG_ACCESS_KEY || !process.env.LIUGONG_ACCESS_SECRET) throw Error("LiuGong is not configured");
   await authenticate(post);
-  const data = await post("/open/v2/getAllDeviceRealTimeDataV3UpTwo", { deviceList: fleet.map(m => m.serialNumber) });
+  const data = await post("/open/v2/getAllDeviceRealTimeDataV3UpTwo", { deviceList: selected.map(m => m.serialNumber) });
   if (!Array.isArray(data.Fleet?.Equipment)) throw Error("Missing LiuGong live fleet");
   return data.Fleet.Equipment;
 }
