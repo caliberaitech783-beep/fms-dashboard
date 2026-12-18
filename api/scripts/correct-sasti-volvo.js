@@ -12,7 +12,26 @@ async function migrate() {
   const table = await getTable();
   const marker = "sasti-volvo-20261218";
   const applied = await lookup(table,marker);
-  if (applied?.verified) return;
+  if (applied?.verified) {
+    if (applied.snapshotsVerified || Date.now()>Date.parse("2026-12-30T00:00:00Z")) return;
+    const date = "2026-12-18";
+    const query = new URLSearchParams({date,shift:"A",site,startTime:date+"T05:00:00+05:30",stopTime:date+"T10:00:00+05:30"});
+    for (let i=0;i<28;i++) {
+      const {report} = await requestReport(query);
+      if (!report.processing) {
+        const targets = report.rows.filter(r=>["V952","V957"].includes(key(r.Vehicles)));
+        console.log(JSON.stringify({sastiRows:report.rows.length,measured:report.rows.filter(r=>r["Driving (km)"]!=null).length,
+          targets:targets.map(r=>[r.Vehicles,r["Driving (km)"],r["Diesel engine on (l)"]]),notice:report.notice}));
+        if (report.rows.length!==19 || targets.length!==2 || report.snapshotRetry ||
+            targets.find(r=>key(r.Vehicles)==="V952")?.["Driving (km)"]==null)
+          throw Error("Sasti report snapshot verification failed");
+        await table.updateEntity({partitionKey:"EQUIPMENT",rowKey:marker,snapshotsVerified:true},"Merge");
+        return;
+      }
+      await wait(10000);
+    }
+    throw Error("Timed out awaiting Sasti snapshots");
+  }
   await require("../src/lib/volvo/catalog").refresh();
   const {value:catalog} = await require("../src/lib/oem/background").read("volvo-catalog");
   const rows = await listEquipment();
