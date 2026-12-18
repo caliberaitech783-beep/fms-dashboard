@@ -15,6 +15,11 @@ async function main() {
   const from = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() - 13 * 86400000));
   const {listEquipment} = require("../src/lib/vehicles/equipmentMasterStore");
   const {key} = require("../src/lib/vehicles/equipmentRoster");
+  for (const {name,value} of settings) if (name.startsWith("VOLVO_")) process.env[name]=value;
+  await require("./correct-sasti-volvo").migrate().catch(error=>{
+    console.error("Sasti verification failed",Number(error.statusCode)||0,/^(Ambiguous Sasti|Conflicting Equipment|Expected 19|Master read-back|Sasti report|Timed out awaiting)/.test(error.message) ? error.message : "check storage or collector");
+    throw error;
+  });
   const equipment = await listEquipment();
   const roster = require("../src/lib/liugong/roster").subscribedFleet(equipment);
   const serials = new Set(roster.map(row => key(row.serialNumber)));
