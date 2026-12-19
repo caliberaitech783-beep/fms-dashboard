@@ -5,6 +5,7 @@ import type { DashboardFilters } from "../types/fleet";
 import { matchCeEquipment } from "../utils/volvoCe";
 
 interface Machine {
+  period?: { hours:number|null; idle:number|null; litres:number|null } | null;
   pin: string;
   serial: string | null;
   chassis: string | null;
@@ -24,11 +25,12 @@ export function isVolvoCeView(filters: DashboardFilters) {
   return (!filters.fleetGroup || filters.fleetGroup === "Excavators") && filters.assetCategory === "HEMM" && filters.company === "Volvo";
 }
 
-export async function loadCeFleet() {
+export async function loadCeFleet(filters: DashboardFilters) {
   const token = getAuthSession()?.token;
   if (!token) throw new Error("Please sign in.");
+  const query = new URLSearchParams({from: filters.dateFrom+"T"+filters.timeFrom+":00+05:30",to: filters.dateTo+"T"+filters.timeTo+(filters.timeTo==="23:59"?":59":":00")+"+05:30"});
   const [response, roster] = await Promise.all([
-    fetch(base + "/integrations/volvo-ce/vehicles", {
+    fetch(base + "/integrations/volvo-ce/vehicles?"+query, {
       headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(30000),
     }),
     loadMaster(),

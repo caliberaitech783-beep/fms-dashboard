@@ -658,6 +658,7 @@ function telemetryFromLive(live, vehicle) {
       heading: live.heading,
       vehicleDirection: live.heading,
       odometerKm: live.odometerKm,
+      meters: live.meters,
       lifetimeOdometerKm: live.odometerKm,
       engineHours: live.engineHours,
       lifetimeEngineHours: live.engineHours,
@@ -873,6 +874,13 @@ function mergeLatestLiveRecords(locationRecords, fuelRecords, fetchedAt) {
   return [...vins].map((vin) => {
     const location = locationByVin.get(vin);
     const fuel = fuelByVin.get(vin);
+    const meters = {};
+    for (const [key,field] of [["km","odometerKm"],["litres","fuelConsumedLitres"],["hours","engineHours"]]) {
+      const source=[fuel,location].filter(r=>r?.gpsTimestamp && Number.isFinite(r[field]))
+        .sort((a,b)=>Date.parse(b.gpsTimestamp)-Date.parse(a.gpsTimestamp))[0];
+      if (source) meters[key]=[source.gpsTimestamp,source[field]];
+    }
+    (location || fuel).meters=meters;
     if (!location) return fuel;
     if (!fuel) return location;
     return fuel.eventTime >= location.eventTime

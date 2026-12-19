@@ -13,6 +13,11 @@ function normalize(machine) {
     .map(item => Date.parse(item?.dateTime)).filter(Number.isFinite);
   return {
     pin, chassis: header.chassisId || null, serial: header.serialNumber || null, model: header.model || null,
+    meters: {
+      hours:[machine.cumulativeOperatingHours?.dateTime,number(machine.cumulativeOperatingHours?.hour)],
+      idle:[machine.cumulativeIdleHours?.dateTime,number(machine.cumulativeIdleHours?.hour)],
+      litres:[fuel?.dateTime,/^(l|litres?|liters?)$/i.test(fuel?.unit) ? number(fuel.consumed) : null],
+    },
     hours: number(machine.cumulativeOperatingHours?.hour),
     idle: number(machine.cumulativeIdleHours?.hour),
     litres: /^(l|litres?|liters?)$/i.test(fuel?.unit) ? number(fuel.consumed) : null,

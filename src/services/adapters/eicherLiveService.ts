@@ -108,3 +108,15 @@ export async function refreshEicherLiveData(): Promise<void> {
   }
   invalidateEicherLiveCache();
 }
+
+export async function eicherMeters(from:string,to:string) {
+  const token = getAuthSession()?.token;
+  if (!token) throw Error("Sign in to view Eicher readings.");
+  const response = await fetch(API_BASE_URL + "/integrations/eicher/vehicles?" + new URLSearchParams({from,to}), {
+    headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(30000),cache:"no-store"
+  });
+  if (!response.ok) throw Error("Eicher readings unavailable");
+  type Reading = {trackerId:string;period?:{litres:number|null;km:number|null;hours:number|null}|null};
+  const data:{telemetry:Reading[]} = await response.json();
+  return new Map(data.telemetry.map(r=>[r.trackerId,r.period]));
+}

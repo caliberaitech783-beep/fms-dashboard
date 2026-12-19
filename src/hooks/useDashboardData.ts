@@ -42,6 +42,7 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
   const previousFilters = useRef(filters);
   useEffect(() => {
     let mounted = true;
+    let retry: number | undefined;
     const controller = new AbortController();
     const useCe = section === "management" && isVolvoCeView(filters);
 
@@ -56,12 +57,16 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
       switch (section) {
         case "management":
           if (useCe) {
-            const ceFleet = await loadCeFleet();
+            const ceFleet = await loadCeFleet(filters);
             update({ ceFleet, error: null });
             break;
           }
           if (equipmentView(filters)) {
-            update({category: await reportService.getReportPreview("Utilization Report",filters)});
+            const category = await reportService.getReportPreview("Utilization Report",filters);
+            update({category});
+            if (mounted && category.processing) retry = window.setTimeout(() => {
+              void load().catch(() => update({error:"Equipment report refresh failed."}));
+            }, 10000);
             break;
           }
           update({ overview: await dashboardService.getOverview(filters, (overview) => {
@@ -107,6 +112,7 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
     return () => {
       window.clearInterval(refreshCe);
       window.clearTimeout(timer);
+      window.clearTimeout(retry);
       mounted = false;
       controller.abort();
     };

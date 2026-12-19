@@ -59,7 +59,7 @@ export const reportService = {
     options: { forceRefresh?: boolean; requestedAt?: Date } = {},
   ): Promise<ReportPreview> {
     if (equipmentView(filters) && ["Daily Fuel Consumption Report", "Fuel Consumption Report", "Vehicle Efficiency Report", "Idle Time Report", "Running Time Report", "Utilization Report", "Shift-wise Fuel Report", "Driverwise Standstill Tracking"].includes(reportType)) {
-      if (reportType === "Driverwise Standstill Tracking" || (reportType === "Shift-wise Fuel Report" && filters.fleetGroup !== "EV" && filters.company !== "LiuGong")) {
+      if (reportType === "Driverwise Standstill Tracking" || (reportType === "Shift-wise Fuel Report" && filters.fleetGroup === "Payloaders")) {
         return {reportType,columns:[],rows:[],generatedAt:new Date().toISOString(),notice:"This report requires a supported truck or shift feed. Open Reports for the selected equipment summary."};
       }
       if (filters.fleetGroup === "Other equipment") return { ...await buildCaseReport(filters, options), reportType };
@@ -369,7 +369,7 @@ async function buildCaseReport(
 
   const snapshot = await fetchCaseEquipmentReport({
     from: caseReportTimestamp(filters.dateFrom, filters.timeFrom || "00:00", false),
-    to: caseReportTimestamp(filters.dateTo, filters.timeTo || "23:59", true),
+    to: caseReportTimestamp(filters.dateTo, filters.timeTo || "23:59", filters.timePeriodMode === "custom" || filters.shift === "All"),
     forceRefresh: options.forceRefresh,
   });
   if (!snapshot) {
@@ -438,7 +438,7 @@ async function buildShiftWiseFuelReport(
   const periods = await dashboardPeriodRecords(filters, data.filteredVehicles, data.records, data.filteredRecords);
   if (periods.notice?.includes("still processing")) return {reportType:"Shift-wise Fuel Report", generatedAt:new Date().toISOString(), columns:SHIFT_REPORT_COLUMNS, rows:[], processing:true, notice:periods.notice};
   const records = periods.records
-    .filter(record=>record.source === "DUMMY_SAMPLE" || record.engineHours != null || record.fuelConsumedLitres != null)
+    .filter(record=>record.source === "DUMMY_SAMPLE" || record.engineHours != null || record.fuelConsumedLitres != null || record.distanceKm != null)
     .map((record) => {
       if (record.shift !== "UNKNOWN") return record;
       const vehicle = vehicleById.get(record.vehicleId);
@@ -469,7 +469,7 @@ async function buildShiftWiseFuelReport(
     .map(([shift, shiftRecords]) => {
       const latestByVehicle = latestRecordsByVehicle(shiftRecords);
       const totals = sumRecords(shiftRecords);
-      return shiftReportRow({
+      const row = shiftReportRow({
         shift: shiftLabel(shift),
         site: selectedSiteLabel(filters, data.sites),
         vehicles: latestByVehicle.size,
@@ -482,6 +482,16 @@ async function buildShiftWiseFuelReport(
         production: totals.productionM3,
         coverage: shiftCoverage(shiftRecords),
       });
+      const fuel = shiftRecords.some(r=>r.fuelConsumedLitres!=null);
+      const distance = shiftRecords.some(r=>r.distanceKm!=null);
+      const idle = shiftRecords.some(r=>r.idleHours!=null);
+      return {...row,"Fuel consumed (L)":fuel ? row["Fuel consumed (L)"] : null,
+        "Distance (km)":distance ? row["Distance (km)"] : null,
+        "Running hours":shiftRecords.some(r=>r.engineHours!=null) ? row["Running hours"] : null,
+        "Idle hours":idle ? row["Idle hours"] : null,
+        "Idle (%)":shiftRecords.every(r=>r.idleHours!=null && r.engineHours!=null) ? row["Idle (%)"] : null,
+        "Efficiency (km/L)":shiftRecords.every(r=>r.distanceKm!=null && r.fuelConsumedLitres!=null) ? row["Efficiency (km/L)"] : null};
+
     });
   const live = records.some((record) => record.source !== "DUMMY_SAMPLE");
 

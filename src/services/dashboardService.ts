@@ -47,6 +47,7 @@ export const dashboardService = {
         }
       }
     };
+    let eicherLive: FleetTelemetryRecord[] = [];
     const parts = sources.map(name => ({
       name, vehicles: [] as Vehicle[], records: [] as FleetTelemetryRecord[], notice: "", done: false, liveReady: false,
     }));
@@ -55,6 +56,7 @@ export const dashboardService = {
       const messages = new Set(parts.map(part => part.notice).filter(Boolean));
       if (waiting.length) messages.add(`Partial totals · Updating ${waiting.join(", ")}…`);
       const overview = buildOverview(filters, parts.flatMap(part => part.vehicles), parts.flatMap(part => part.records), [...messages].join(" "));
+      if (filters.company === "Eicher") overview.eicherLiveLocations = buildEicherLiveLocations(eicherLive,parts.flatMap(part=>part.vehicles));
       if (parts.some(part => !part.liveReady && part.records.length)) {
         const running = overview.kpis.find(kpi => kpi.label === "Running Vehicles");
         if (running) running.value = "–";
@@ -108,6 +110,7 @@ export const dashboardService = {
         void showReport(part).catch(() => { /* The live path handles report errors. */ });
         const [data] = await Promise.all([getPortalData(part.name), prepared]);
         signal?.throwIfAborted();
+        if (part.name === "Eicher") eicherLive = data.records;
         part.liveReady = true;
         part.records = [];
         part.notice = "";
@@ -165,7 +168,7 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       value: filteredVehicles.filter((vehicle) => vehicle.status === status).length,
     }));
 
-    const kpis = buildKpis(kpiValues, filters.company === "Eicher", filteredRecords.some(row => row.fuelConsumedLitres !== null));
+    const kpis = buildKpis(kpiValues, filters.company === "Eicher" && !filteredRecords.length, filteredRecords.some(row => row.fuelConsumedLitres !== null));
     if (filters.company === "Scania" && filteredVehicles.length && filteredVehicles.every(v => v.status === "unknown")) {
       kpis[1] = {label:"Running Vehicles", value:"-", subLabel:"Live status unavailable", tone:"neutral"};
     }
@@ -281,7 +284,7 @@ function buildKpis(
   hasFuelData = true,
 ): KpiMetric[] {
   const periodLabel = "Selected shift / period consumption";
-  const eicherUnavailable = "Not supplied by Eicher VECV";
+  const eicherUnavailable = "Awaiting paired meter readings";
   const notSupplied = eicherLocationOnly ? eicherUnavailable : null;
 
   return [

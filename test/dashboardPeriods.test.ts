@@ -103,7 +103,7 @@ test("report period fuel replaces cumulative counters, keeps unavailable values 
   assert.equal(early.distanceKm,53.19);
   assert.equal(early.fuelConsumedLitres,row.fuelConsumedLitres);
   assert.equal(early.odometerKm,null);
-  assert.deepEqual(reportTelemetry(preview,[vehicle],[]),[]);
+  assert.equal(reportTelemetry(preview,[vehicle],[])[0].fuelConsumedLitres,88.56);
   assert.deepEqual(reportTelemetry(preview,[]),[]);
   assert.equal(row.fuelConsumedLitres,88.56); assert.equal(row.engineHours,3.65); assert.equal(row.idlePercentage,21.37); assert.equal(row.rawMetrics.averageDiesel,24.28);
   assert.ok(Math.abs(row.truckEfficiencyKmPerLitre! - 53.19/88.56)<0.00001);
