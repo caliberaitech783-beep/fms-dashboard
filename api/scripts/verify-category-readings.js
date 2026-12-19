@@ -14,6 +14,14 @@ async function check(equipment,fleet) {
   const report=(category,rows,fields,extra={})=>console.log(JSON.stringify({category,shift,date,rows:rows.length,
     ...Object.fromEntries(fields.map(f=>[f,rows.filter(r=>r[f]!=null).length])),...extra}));
   report("Diesel payloader inventory",master.filter(r=>/loader|856H/i.test(r.category+" "+r.model) && !/electric|EV|856\s*HE/i.test(r.category+" "+r.model)),[]);
+  for(const make of ["eicher","ce"]){
+    for(const offset of [-8,0]){
+      const begin=start+offset*h;
+      const meters=await totals(make,new Date(begin).toISOString(),new Date(begin+8*h).toISOString());
+      report(make+" fuel coverage",[...meters.values()],["litres","hours"],{from:new Date(begin).toISOString(),positive:[...meters.values()].filter(m=>m.litres>0).length,
+        linkedFuel:[...meters].filter(([id,m])=>linked.has(key(id)) && m.litres!=null).length});
+    }
+  }
   const checks={
     async liugong(){
       const live=require("../src/lib/liugong/live");
@@ -60,6 +68,17 @@ async function check(equipment,fleet) {
       const saved=await db.read("eicher");
       const live=saved.value.telemetry;
       report("Eicher live",live,["odometerKm","fuelConsumedLitres","engineHours"],{saved:saved.savedAt,matched:live.filter(r=>linked.has(key(r.trackerId))).length});
+      const reasons={};
+      for(const r of live){
+        const vin=key(r.trackerId);
+        const matches=equipment.filter(m=>key(m.serialNumber)===vin);
+        const reg=key(r.rawMetrics?.registrationNumber);
+        const reason=linked.has(vin)?"linked":matches.some(m=>m.subscription!=="Not subscribed")?"unknownSite":
+          matches.length?"unsubscribed":reg && equipment.some(m=>key(m.equipment)===reg)?"registrationOnly":"missingVIN";
+        reasons[reason]=(reasons[reason]||0)+1;
+      }
+      report("Eicher mapping",live,[],{...reasons,short:live.filter(r=>key(r.trackerId).length!==17).length,
+        fuelStamped:live.filter(r=>r.rawMetrics?.meters?.litres?.[0]).length});
       report("Eicher period",[...(await totals("eicher",from,to)).values()],["km","litres","hours"]);
     },
     async ce(){

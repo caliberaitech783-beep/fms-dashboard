@@ -164,7 +164,7 @@ export function ManagementDashboard({ overview, loading, filters, onFiltersChang
         {header:"Model",render:r=>r.vehicle.modelNumber || "—"},
         {header:"Site",render:r=>r.vehicle.siteName || "—"},
         {header:"Distance (km)",render:r=>r.hasDistance ? formatNumber(r.distanceKm,2) : "—"},
-        {header:"Fuel",render:r=>r.latestRecord?.fuelConsumedLitres == null ? "—" : formatLitres(r.fuelConsumedLitres)},
+        {header:"Fuel",render:r=>!r.hasFuel ? "—" : formatLitres(r.fuelConsumedLitres)},
         {header:"Run",render:r=>r.latestRecord?.engineHours == null ? "—" : formatHours(r.runningHours)},
         {header:"Idling",render:r=>metricText(r.idlePercentage ?? null,"%",1)},
       ]} rows={overview.details.filter(({vehicle:v})=>[v.vehicleNumber,v.company,v.modelNumber,v.siteName].join(" ").toLowerCase().includes(query.trim().toLowerCase()))} getRowKey={r=>r.vehicle.id} />

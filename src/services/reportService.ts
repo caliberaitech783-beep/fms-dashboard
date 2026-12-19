@@ -321,11 +321,17 @@ async function buildEicherReport(
 
   const latestByVehicle = latestRecordsByVehicle(snapshot.telemetry);
   const vehicleSearch = filters.vehicleNumber.trim().toLowerCase();
-  const rows = filterVehicles(await applyEquipmentMaster(snapshot.vehicles, "Eicher"), { ...filters, company: "Eicher" })
+  const vehicles = filterVehicles(await applyEquipmentMaster(snapshot.vehicles, "Eicher"), { ...filters, company: "Eicher" })
     .filter((vehicle) => vehicle.source === "EICHER_VECV_LIVE")
     .filter((vehicle) => filters.status === "All" || vehicle.status === filters.status)
     .filter((vehicle) => !vehicleSearch || vehicle.vehicleNumber.toLowerCase().includes(vehicleSearch))
-    .map((vehicle) => buildEicherReportRow(vehicle, latestByVehicle.get(vehicle.id)))
+  const periods = await dashboardPeriodRecords({...filters,company:"Eicher"},vehicles,snapshot.telemetry,[]);
+  const rows = vehicles.map((vehicle): Record<string,string|number|null> => {
+    const readings=periods.records.filter(r=>r.vehicleId===vehicle.id && r.fuelConsumedLitres!=null);
+    return {...buildEicherReportRow(vehicle,latestByVehicle.get(vehicle.id)),
+      "Period fuel (L)": readings.length ? Number(readings.reduce((sum,r)=>sum+(r.fuelConsumedLitres ?? 0),0).toFixed(3)) : null,
+      "Shifts with fuel": readings.length};
+  })
     .sort((left, right) => String(left.regNo ?? left.chassisNo).localeCompare(
       String(right.regNo ?? right.chassisNo),
       undefined,
@@ -335,12 +341,12 @@ async function buildEicherReport(
   return {
     reportType: "Eicher Report",
     generatedAt: new Date().toISOString(),
-    columns: EICHER_REPORT_COLUMNS,
+    columns: [...EICHER_REPORT_COLUMNS,"Period fuel (L)","Shifts with fuel"],
     rows,
     oem: "Eicher",
     live: true,
     source: snapshot.source,
-    notice: "Latest saved Eicher VECV readings.",
+    notice: "Period fuel includes measured shifts only. Other columns show the latest VECV snapshot. " + periods.notice,
     meta: {
       rawRecordCount: snapshot.meta?.rawRecordCount ?? snapshot.telemetry.length,
       finalFilteredVehicleCount: rows.length,
