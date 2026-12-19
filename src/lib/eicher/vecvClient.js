@@ -142,6 +142,7 @@ async function loadEicherSnapshot(options = {}) {
     const snapshot = normalizeEicherLocationPayload(payloads.locationPayload, {
       fetchedAt,
       fuelPayload: payloads.fuelPayload,
+      subscribedVins: options.subscribedVins,
       integrationStatus: apiErrors.length ? "delayed" : "connected",
       apiErrors,
     });
@@ -438,7 +439,7 @@ function normalizeEicherLocationPayload(payload, options = {}) {
   const registryByVin = new Map(registry.map((vehicle) => [vehicle.vin, vehicle]));
   const acceptedRecords = records.filter((live) => (
     live.locationDataAvailable
-    || registryByVin.get(live.vin)?.apiEnabled
+    || (options.subscribedVins ? options.subscribedVins.has(live.vin) : registryByVin.get(live.vin)?.apiEnabled)
   ));
 
   const liveVehicles = acceptedRecords.map((live) => vehicleFromRegistryEntry(
@@ -691,7 +692,7 @@ function normalizeLocationRecord(record, options) {
     "vehicleChassisNo",
     "vehicleChassisNumber",
   ]);
-  const vin = chassisNumber?.toUpperCase() || "";
+  const vin = chassisNumber?.toUpperCase().replace(/[^A-Z0-9]/g,"") || "";
   const registrationNumber = stringField(record, [
     "registrationNumber",
     "registrationNo",
