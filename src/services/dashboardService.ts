@@ -189,7 +189,9 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       kpis[4] = {label:"Avg Truck Efficiency", value:formatEfficiency(litres ? km/litres : null,"km/L"), subLabel:"With distance and fuel",tone:"neutral"};
     }
     return {
-      details: performanceRows,
+      details: [...performanceRows,...filteredVehicles.filter(v=>v.company==="Eicher" && !byVehicle.has(v.id)).map(vehicle=>({
+        vehicle,hasFuel:false,hasDistance:false,fuelConsumedLitres:0,distanceKm:0,runningHours:0,idleHours:0,trips:0,productionM3:0,efficiency:null,fuelPerM3:null
+      }))],
       liuGongDaily: daily,
       hasDailyReadings: daily && filteredRecords.length > 0,
       kpis,

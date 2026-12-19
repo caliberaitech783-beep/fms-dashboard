@@ -1,3 +1,6 @@
+import { reconcileEicher } from "../../utils/eicherMapping";
+import { fetchEicherLiveSnapshot } from "../../services/adapters/eicherLiveService";
+import type {Vehicle} from "../../types/fleet";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, RefreshCw, Trash2, Filter, Plus, Printer, Search, Upload, X } from "lucide-react";
 import { equipmentMasterService, type EquipmentRecord } from "../../services/equipmentMasterService";
@@ -21,6 +24,8 @@ function printRows(rows: EquipmentRecord[]) {
 
 export function EquipmentMasterDashboard() {
   const [rows, setRows] = useState<EquipmentRecord[]>([]);
+  const [eicher,setEicher]=useState<Vehicle[]>();
+  const unmatched=useMemo(()=>reconcileEicher(eicher ?? [],rows).filter(r=>r.reason!=="VIN"),[eicher,rows]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -84,6 +89,12 @@ export function EquipmentMasterDashboard() {
         <button disabled={saving || loading} onClick={() => void sync()}><RefreshCw size={18} />Sync drivers &amp; models</button>
         <button className="em-delete" disabled={saving || loading || !rows.length} onClick={() => void remove(true)}><Trash2 size={18} />Delete all</button>
         <button className="em-delete" disabled={saving || loading || !chosen.length} onClick={() => void remove(false)}><Trash2 size={18} />Delete selected ({chosen.length})</button>
+        <button disabled={loading || saving} onClick={async()=>{
+          if(eicher){setEicher(undefined);return;}
+          const snapshot=await fetchEicherLiveSnapshot();
+          if(snapshot?.vehicles.length) setEicher(snapshot.vehicles);
+          else setMessage("Eicher snapshot unavailable.");
+        }}>{eicher ? "Close Eicher review" : "Check Eicher mappings"}</button>
         <button onClick={() => { setImportOpen(true); setImportRows([]); }}><Upload size={18} />Import</button>
         <details className="em-export"><summary><Printer size={18} />Print/Export<ChevronDown size={16} /></summary><div>
           <button onClick={print} disabled={!visible.length}>Print / Save PDF{chosen.length ? " (selected)" : ""}</button>
@@ -92,6 +103,16 @@ export function EquipmentMasterDashboard() {
         <button className="em-add" onClick={() => setRecord({ ...emptyRecord })}><Plus size={18} />Add record</button>
       </div>
     </header>
+    {eicher && <section className="p-4">
+      <h2>Eicher mapping review · {unmatched.length} of {eicher.length} without a direct subscribed VIN match</h2>
+      <p>Registration matches use a unique plate and a missing or one-character VIN discrepancy. Check VIN and No match rows are excluded from site totals.</p>
+      <div className="max-h-80 overflow-auto"><table><thead><tr>{["API VIN","API registration","Master equipment","Master serial","Master site","Match"].map(h=><th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{unmatched.map(({truck,match,candidate,reason})=>{
+        const m=match ?? candidate;
+        return <tr key={truck.id}><td>{truck.trackerId}</td><td>{truck.vehicleNumber===truck.trackerId?"—":truck.vehicleNumber}</td>
+        <td>{m?.equipment || "—"}</td><td>{m?.serialNumber || "—"}</td><td>{m?.location || "—"}</td><td>{reason}</td></tr>;
+      })}</tbody></table></div>
+    </section>}
     <div className="em-filters">
       <label className="em-search"><Search size={18} /><input aria-label="Search equipment" placeholder="Search equipment, category, serial no...." value={search} onChange={event => setSearch(event.target.value)} /></label>
       <span className="em-count">{visible.length} of {rows.length} records</span>
