@@ -644,7 +644,7 @@ function shiftCoverage(records: FleetTelemetryRecord[]): string {
   if (sources.has("VOLVO_RFMS_LIVE")) labels.push("Volvo shift readings");
   if (sources.has("SCANIA_RFMS_LIVE")) labels.push("Scania shift readings");
   if (sources.has("LIUGONG_NBI_LIVE")) labels.push("LiuGong readings");
-  if (sources.has("EICHER_VECV_LIVE")) labels.push("Eicher live location snapshot");
+  if (sources.has("EICHER_VECV_LIVE")) labels.push("Eicher shift fuel: " + new Set(records.filter(r=>r.source==="EICHER_VECV_LIVE" && r.fuelConsumedLitres!=null).map(r=>r.vehicleId)).size + " vehicles");
   if (sources.has("DUMMY_SAMPLE")) labels.push("Sample period data");
   return labels.join(" + ") || "No source";
 }

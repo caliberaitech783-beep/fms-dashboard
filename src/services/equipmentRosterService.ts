@@ -1,3 +1,4 @@
+import { reconcileEicher } from "../utils/eicherMapping";
 import type { Vehicle, Company } from '../types/fleet';
 import { equipmentMasterService, type EquipmentRecord } from './equipmentMasterService';
 import { DASHBOARD_SITES } from '../constants/sites';
@@ -25,8 +26,10 @@ export function siteFor(location: string) {
 }
 export function equipmentFleet(vehicles: Vehicle[], rows: EquipmentRecord[], selectedCompany = 'All'): Vehicle[] {
   const byVin = new Map(vehicles.map(vehicle => [key(vehicle.equipmentSerial || vehicle.trackerId), vehicle]));
+  const aliases=new Map(reconcileEicher(vehicles,rows).filter(r=>r.reason==="Registration").map(r=>[r.match,r.truck]));
   return rows.flatMap(row => {
-    const source = byVin.get(key(row.serialNumber));
+    if(row.subscription==="Not subscribed") return [];
+    const source = byVin.get(key(row.serialNumber)) ?? aliases.get(row);
     const company = masterCompany(row, source?.company);
     // Keep historical Scania reports available during live feed gaps.
     if (!source && !(company === 'Scania' && selectedCompany === 'Scania')) return [];
