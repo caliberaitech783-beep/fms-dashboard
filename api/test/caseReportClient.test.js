@@ -157,3 +157,18 @@ test("combines equipment and all three live CASE metric responses", async () => 
     utilization: 70,
   }]);
 });
+
+test("a missing CASE idle series preserves measured fuel without fabricating utilization", async()=>{
+  resetCaseEquipmentCache();
+  const result=await fetchCaseReport({env:reportEnv,from:"2026-06-01T00:00:00Z",to:"2026-06-01T08:00:00Z",force:true,
+    fetchImpl:async url=>{
+      const data=url.endsWith("/equipment") ? {equipment:[{vin:"TEST",devices:[]}]} :
+        url.includes("CumulativeFuelUsed") ? {FuelUsed:[{FuelConsumed:7,FuelUnits:"litre"}]} :
+        url.includes("CumulativeOperatingHours") ? {CumulativeOperatingHours:[{Hour:1},{Hour:3}]} : {};
+      return {ok:true,status:200,text:async()=>JSON.stringify(data)};
+    }});
+  assert.equal(result.rows[0].totalFuel,7);
+  assert.equal(result.rows[0].idleHours,null);
+  assert.equal(result.rows[0].utilization,null);
+  assert.equal(result.rows[0].partial,true);
+});

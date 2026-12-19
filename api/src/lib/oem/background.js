@@ -43,7 +43,7 @@ async function drain(oem, collect, limit, context) {
       if (attempts >= 8) await table.deleteEntity(partitionKey,job.rowKey);
       else await table.updateEntity({partitionKey,rowKey:job.rowKey,attempts,
         due:Date.now()+Math.min(60,2**attempts)*60000},"Merge");
-      if (error.statusCode === 429 || error.httpStatus === 429) break;
+      if (error.statusCode === 429 || error.httpStatus === 429 || error.upstreamStatus === 429) break;
     }
   }
 }
@@ -121,7 +121,7 @@ async function caseReport(period) {
 async function collectCase(period) {
   const { getCaseReport } = require("../case/caseReportClient");
   if (Date.parse(period.from) >= Date.now()) throw Error("Future CASE period");
-  const to = new Date(Math.min(Date.now(),Date.parse(period.to))).toISOString();
+  const to = new Date(Math.floor(Math.min(Date.now(),Date.parse(period.to))/1000)*1000).toISOString();
   const result = await getCaseReport({...period,to,force:true});
   await save("case-"+JSON.stringify(period),result);
 }

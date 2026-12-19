@@ -102,3 +102,10 @@ test("deployment subtree carries the same LiuGong settings and verification as m
   assert.match(deployed,/LIUGONG_ACCESS_SECRET/);
   assert.match(deployed,/verify-liugong-sync.js/);
 });
+
+test("ordinary inventory does not join the LiuGong feed without a subscription",()=>{
+  const {subscribedFleet}=require("../src/lib/liugong/roster");
+  const machine={serialNumber:"LGIOTHER",equipment:"Unconnected",oem:"LiuGong",location:"Sasti OC",category:"Truck"};
+  assert.equal(subscribedFleet([machine]).length,28);
+  assert.equal(subscribedFleet([{...machine,subscription:"Subscribed"}]).length,29);
+});

@@ -48,7 +48,7 @@ app.timer("caseMetricsCollector", {
       const midnight = Math.floor(local/(24*HOUR))*24*HOUR-5.5*HOUR;
       const shift = Math.floor((local-5*HOUR)/(8*HOUR))*8*HOUR-0.5*HOUR;
       for(const [start,end] of [[midnight,midnight+24*HOUR-1000],[shift,shift+8*HOUR]]) {
-        await jobs.enqueue("CASE",validateDateRange(start,end));
+        await jobs.enqueue("CASE",validateDateRange(start,end)).catch(()=>context.warn("CASE period pending retry"));
       }
     }
     await jobs.drain("CASE",jobs.collectCase,2,context);

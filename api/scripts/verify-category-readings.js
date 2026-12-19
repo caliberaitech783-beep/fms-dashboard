@@ -13,6 +13,7 @@ async function check(equipment,fleet) {
   const linked=new Set(master.map(r=>key(r.serialNumber)).filter(Boolean));
   const report=(category,rows,fields,extra={})=>console.log(JSON.stringify({category,shift,date,rows:rows.length,
     ...Object.fromEntries(fields.map(f=>[f,rows.filter(r=>r[f]!=null).length])),...extra}));
+  report("Diesel payloader inventory",master.filter(r=>/loader|856H/i.test(r.category+" "+r.model) && !/electric|EV|856\s*HE/i.test(r.category+" "+r.model)),[]);
   const checks={
     async liugong(){
       const live=require("../src/lib/liugong/live");
@@ -39,10 +40,18 @@ async function check(equipment,fleet) {
     async case(){
       const period=require("../src/lib/case/caseReportClient").validateDateRange(from,to);
       for(let i=0;i<13;i++){
-        const data=await db.caseReport(period);
+        let data=await db.caseReport(period).catch(()=>null);
+        if (!data && i===12) {
+          try {
+            await db.collectCase(period);
+            data=(await db.read("case-"+JSON.stringify(period)))?.value;
+          } catch(e) {
+            console.warn(JSON.stringify({category:"CASE recovery",status:e.upstreamStatus||e.statusCode,kind:e.kind}));
+          }
+        }
         if(data || i===12){
           const rows=data?.rows||[];
-          report("CASE",rows,["workingHours","totalFuel","idleHours"],{pending:!data,matched:rows.filter(r=>linked.has(key(r.machine))).length});return;
+          report("CASE",rows,["workingHours","totalFuel","idleHours"],{pending:!data,partial:rows.filter(r=>r.partial).length,matched:rows.filter(r=>linked.has(key(r.machine))).length});return;
         }
         await wait(10000);
       }
@@ -55,7 +64,7 @@ async function check(equipment,fleet) {
     },
     async ce(){
       const saved=await require("../src/lib/volvo/volvoBackgroundStore").read(require("../src/lib/volvoCe/sync").key);
-      report("Volvo CE live",saved.value,["hours","litres","idle"],{saved:saved.savedAt,matched:saved.value.filter(r=>[r.pin,r.serial,r.chassis].some(id=>linked.has(key(id)))).length});
+      report("Volvo CE live",saved.value,["hours","litres","idle"],{saved:saved.savedAt,stamped:saved.value.filter(m=>m.meters?.hours?.[0]).length,matched:saved.value.filter(r=>[r.pin,r.serial,r.chassis].some(id=>linked.has(key(id)))).length});
       report("Volvo CE period",[...(await totals("ce",from,to)).values()],["hours","litres","idle"]);
     }
   };
