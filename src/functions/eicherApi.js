@@ -110,6 +110,11 @@ async function withLiveActor(request, context, label, handler) {
 async function handleSnapshot(request, context) {
   return withLiveActor(request, context, "snapshot", async () => {
     const snapshot = await savedSnapshot();
+    const from=request.query.get("from"), to=request.query.get("to");
+    if (from && to) {
+      const totals=await require("../lib/oem/counters").totals("eicher",from,to);
+      return response(request,200,{...snapshot,telemetry:snapshot.telemetry.map(r=>({...r,period:totals.get(r.trackerId) || null}))});
+    }
     return response(request, 200, snapshot);
   });
 }
