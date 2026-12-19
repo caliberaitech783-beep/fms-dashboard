@@ -29,23 +29,25 @@ export async function categoryReport(reportType: ReportType, f: DashboardFilters
   if (f.fleetGroup === "EV" || f.company === "LiuGong") return fetchLiuGongReport(reportType, {...f,company:"LiuGong"});
   const onlyVolvo = f.company === "Volvo";
   const [ce, lg] = await Promise.all([
-    loadCeFleet().catch(() => null),
+    loadCeFleet(f).catch(() => null),
     onlyVolvo ? null : fetchLiuGongReport(reportType, {...f, company:"LiuGong"}),
   ]);
   const rows: ReportPreview["rows"] = [];
   const identity = ["Door no","Machine S/N","OEM","Model","Site"];
-  const columns = [...identity, ...(onlyVolvo
-    ? ["Lifetime hours","Lifetime idle (h)","Lifetime fuel (L)","Fuel level (%)","Last reading"]
-    : ["Engine hours","Idle hours","Fuel (L)","Avg fuel (L/h)","Idling (%)"])];
+  const columns = [...identity, "Engine hours","Idle hours","Fuel (L)","Avg fuel (L/h)","Idling (%)",
+    ...(onlyVolvo ? ["Lifetime hours","Lifetime idle (h)","Lifetime fuel (L)","Fuel level (%)","Last reading"] : [])];
   for (const r of ce?.rows ?? []) {
     if (!matches(f,r.site,r.model)) continue;
+    const {hours, idle, litres}=r.period ?? {};
     rows.push({"Door no":r.equipment,"Machine S/N":r.pin,OEM:"Volvo",Model:r.model,Site:r.location,
+      "Engine hours":hours ?? null,"Idle hours":idle ?? null,"Fuel (L)":litres ?? null,
+      "Avg fuel (L/h)":hours && litres!=null ? Number((litres/hours).toFixed(2)) : null,
+      "Idling (%)":hours && idle!=null ? Number((idle*100/hours).toFixed(2)) : null,
       ...(onlyVolvo ? {"Lifetime hours":r.hours,"Lifetime idle (h)":r.idle,"Lifetime fuel (L)":r.litres,"Fuel level (%)":r.level,"Last reading":r.lastReading}
-        : {"Engine hours":null,"Idle hours":null,"Fuel (L)":null,"Avg fuel (L/h)":null,"Idling (%)":null})});
+        : {})});
   }
   for (const r of lg?.rows ?? []) rows.push(Object.fromEntries(columns.map(k=>[k,k==="OEM"?"LiuGong":r[k] ?? null])));
   return { ...base, rows, columns, oem:onlyVolvo?"Volvo CE":"Multiple",
-    notice:[!ce && "Volvo CE unavailable.", onlyVolvo ? "Latest lifetime counters, independent of shift and date." :
-      "Volvo CE provides lifetime counters only. Choose Volvo to see them. Period totals include measured values only.",
+    notice:[!ce && "Volvo CE unavailable.", "Volvo CE period values require two timestamped readings in the selected window. Lifetime totals are separate.",
       lg?.error?.message ?? lg?.notice].filter(Boolean).join(" ") };
 }

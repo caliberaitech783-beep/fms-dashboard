@@ -153,7 +153,7 @@ export function ManagementDashboard({ overview, loading, filters, onFiltersChang
       </>}
 
     </div>
-    {overview.details && !overview.eicherLiveLocations && <section className="my-3 rounded-xl border border-coal-200 bg-white p-4">
+    {overview.details && <section className="my-3 rounded-xl border border-coal-200 bg-white p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <strong>Fleet details · {overview.details.length}</strong>
         <input type="search" aria-label="Search fleet" className="rounded-lg border border-coal-200 p-2" placeholder="Vehicle, OEM, model, site…" value={query} onChange={e=>search(e.target.value)} />

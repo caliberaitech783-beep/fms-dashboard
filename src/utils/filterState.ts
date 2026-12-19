@@ -4,7 +4,7 @@ import { getOperationalShiftPeriod } from "./shiftResolver.ts";
 type FleetTimePeriod = Pick<DashboardFilters, "dateFrom" | "dateTo" | "timeFrom" | "timeTo">;
 
 function withSelectedShiftPeriod(filters: DashboardFilters, shiftDate: string): DashboardFilters {
-  const period = getOperationalShiftPeriod(filters.siteId === "All" && filters.fleetGroup === "EV" ? "gauri" : filters.siteId, shiftDate, filters.shift);
+  const period = getOperationalShiftPeriod(filters.siteId === "All" && ["EV","Excavators","Other equipment"].includes(filters.fleetGroup ?? "") ? "gauri" : filters.siteId, shiftDate, filters.shift);
   return period
     ? { ...filters, ...period, timePeriodMode: "schedule" }
     : filters.siteId === "All" ? { ...filters, dateFrom: shiftDate, dateTo: shiftDate, timeFrom: "00:00", timeTo: "23:59", timePeriodMode: "schedule" } : filters;

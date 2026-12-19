@@ -171,9 +171,9 @@ export function ReportsDashboard({
       ...(incompatible ? {fleetGroup:oem === "Case" ? "Other equipment" : "Trucks",assetCategory:oem === "Case" ? "HEMM" : "Truck",siteId:"All"} : {}) });
   }, [needsOem, oem, incompatible, filters, onFiltersChange]);
   const shortcuts = group === "EV" ? ["liugong","shift-wise-fuel"] :
-    group === "Excavators" ? ["utilization","running-time","idle-time"] :
-    group === "Payloaders" ? ["utilization"] : group === "Other equipment" ? ["case"] :
-    filters.company === "Eicher" ? ["eicher","tracker-health"] :
+    group === "Excavators" ? ["utilization","shift-wise-fuel","running-time","idle-time"] :
+    group === "Payloaders" ? ["utilization"] : group === "Other equipment" ? ["case","shift-wise-fuel"] :
+    filters.company === "Eicher" ? ["eicher","shift-wise-fuel","tracker-health"] :
     ["driver-standstill","fuel-summary","shift-wise-fuel","vehicle-efficiency",...(filters.company === "LiuGong" ? ["liugong"] : [])];
   const titleFor = (id:string, label:string) => group === "EV" && id === "liugong" ? "EV energy & charging" :
     group === "EV" && id === "shift-wise-fuel" ? "Shift-wise EV energy" :

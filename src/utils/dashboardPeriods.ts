@@ -64,7 +64,7 @@ export function reportTelemetry(preview: ReportPreview, vehicles: Vehicle[], tem
     const vehicle = vehicles.find((v) => (!daily && identifier(v.vehicleNumber) === id) || identifier(v.trackerId) === id);
     if (!id || !vehicle) return [];
     const template = templates?.find((record) => record.vehicleId === vehicle.id);
-    if (!daily && !scania && templates && !template) return [];
+    // A subscribed truck can have a saved shift even when the current GPS feed is missing.
     // Before live positions arrive, only the shift report and roster are known.
     const base = template ?? {
       id: vehicle.id, vehicleId: vehicle.id, vehicleNumber: vehicle.vehicleNumber, trackerId: vehicle.trackerId,

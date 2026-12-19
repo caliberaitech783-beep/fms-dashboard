@@ -1,3 +1,4 @@
+import { eicherMeters } from "./adapters/eicherLiveService";
 import type { DashboardFilters, FleetTelemetryRecord, Vehicle } from "../types/fleet";
 import { isLiveOemSource } from "../utils/filters";
 import { reportTelemetry, selectedShiftPeriods } from "../utils/dashboardPeriods";
@@ -85,6 +86,34 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
       });
     }
   }
+  const eicher = live.filter(v=>v.company==="Eicher" && v.siteId);
+  if (eicher.length) {
+    const windows = new Map<string,{period:DashboardFilters; ids:Set<string>}>();
+    for (const siteId of new Set(eicher.map(v=>v.siteId!))) {
+      for (const period of selectedShiftPeriods({...filters,siteId},now)) {
+        const key=[period.dateFrom,period.timeFrom,period.dateTo,period.timeTo].join("|");
+        if (!windows.has(key)) windows.set(key,{period,ids:new Set()});
+        eicher.filter(v=>v.siteId===siteId).forEach(v=>windows.get(key)!.ids.add(v.id));
+      }
+    }
+    for (const {period:p,ids} of windows.values()) jobs.push(async()=>{
+      const from=p.dateFrom+"T"+p.timeFrom+":00+05:30", to=p.dateTo+"T"+p.timeTo+":00+05:30";
+      try {
+        const meters=await eicherMeters(from,to);
+        for (const r of snapshots) {
+          if (r.company!=="Eicher" || !ids.has(r.vehicleId)) continue;
+          const m=meters.get(r.trackerId);
+          if (!m || (m.km==null && m.hours==null && m.litres==null)) continue;
+          records.push({...r,id:r.id+"-"+from,date:p.dateFrom,timestamp:to,shift:p.shift as FleetTelemetryRecord["shift"],
+            distanceKm:m.km,engineHours:m.hours,runningHours:m.hours,fuelConsumedLitres:m.litres,
+            truckEfficiencyKmPerLitre:m.km!=null && m.litres && m.litres>0 ? m.km/m.litres : null,
+            idlePercentage:null,idleHours:null,rawMetrics:{periodData:true}});
+        }
+      } catch { issues.add("Eicher period readings unavailable."); }
+      finally { completed++; }
+    });
+    issues.add("Eicher totals require two meter readings within the shift. Live locations are shown separately.");
+  }
   const machines = live.filter(v => v.company === "LiuGong" && v.siteId);
   if (machines.length) jobs.push(async () => {
     const preview = await fetchLiuGongReport("LiuGong Report", { ...filters, company: "LiuGong" });
@@ -99,7 +128,7 @@ export async function dashboardPeriodRecords(filters: DashboardFilters, vehicles
   await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
     while (!signal?.aborted && next < jobs.length) await jobs[next++]();
   }));
-  const unsupported = [...new Set(live.filter((v) => !["Volvo", "Scania", "LiuGong"].includes(v.company) || !v.siteId).map((v) => v.company))];
+  const unsupported = [...new Set(live.filter((v) => !["Volvo", "Scania", "LiuGong","Eicher"].includes(v.company) || !v.siteId).map((v) => v.company))];
   if (unsupported.length) issues.add(`Shift consumption unavailable for ${unsupported.join(", ")}; cumulative readings are excluded.`);
   if (saved.size) {
     issues.add("Volvo refresh incomplete. Showing saved readings for the same shift.");

@@ -30,6 +30,7 @@ app.timer("eicherSnapshotCollector", {
     const result = await getEicherSnapshot({force:true});
     if (!result.meta?.lastSuccessfulUpdate || !result.telemetry?.length) throw Error("Eicher readings unavailable");
     await jobs.save("eicher",result);
+    await require("../lib/oem/counters").append("eicher",result.telemetry.map(r=>({id:r.trackerId,meters:r.rawMetrics?.meters})));
   }
 });
 
@@ -46,7 +47,7 @@ app.timer("caseMetricsCollector", {
       const local = now+5.5*HOUR;
       const midnight = Math.floor(local/(24*HOUR))*24*HOUR-5.5*HOUR;
       const shift = Math.floor((local-5*HOUR)/(8*HOUR))*8*HOUR-0.5*HOUR;
-      for(const [start,end] of [[midnight,midnight+24*HOUR-1000],[shift,shift+8*HOUR+59000]]) {
+      for(const [start,end] of [[midnight,midnight+24*HOUR-1000],[shift,shift+8*HOUR]]) {
         await jobs.enqueue("CASE",validateDateRange(start,end));
       }
     }

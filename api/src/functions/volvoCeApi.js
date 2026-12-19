@@ -25,7 +25,10 @@ async function handler(request) {
   try {
     const snapshot = await store.read(key);
     if (!snapshot) return { status: 503, headers };
-    return { status: 200, headers, jsonBody: { machines: snapshot.value, syncedAt: snapshot.savedAt } };
+    const from=request.query.get("from"), to=request.query.get("to");
+    const totals=from && to ? await require("../lib/oem/counters").totals("ce",from,to) : null;
+    const machines=snapshot.value.map(m=>({...m,period:totals?.get(m.pin) || null}));
+    return { status: 200, headers, jsonBody: { machines, syncedAt: snapshot.savedAt } };
   } catch { return { status: 503, headers }; }
 }
 
@@ -35,5 +38,7 @@ app.timer("volvoCeSync", { schedule: "0 */15 * * * *", runOnStartup: true,
     const last = await store.read(key);
     if (last && Math.floor(Date.now() / 900000) === Math.floor(Date.parse(last.savedAt) / 900000)) return;
     context.log("Volvo CE machines synchronized", await synchronize(store));
+    const fleet=await store.read(key);
+    await require("../lib/oem/counters").append("ce",fleet.value.map(m=>({id:m.pin,meters:m.meters})));
   },
 });
