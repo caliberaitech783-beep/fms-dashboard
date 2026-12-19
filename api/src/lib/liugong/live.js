@@ -28,6 +28,19 @@ function normalize(equipment, now, fleet = service.fleet) {
       if (value != null && String(value).trim() && Number.isFinite(Number(value)) && Number(value)>=0)
         row[name] = [time, Number(value)];
     }
+    if (/^LGILGP33/.test(serial)) {
+      for (const [name,field] of [["chargingStatus","batteryPackSoc"],["gear","currentGear"],["cycles","cumulativeChargingTimes"],["session","capacityPerCharg"]]) {
+        const metric=item[field], time=Date.parse(metric?.dateTime ?? metric?.datetime);
+        if (!Number.isFinite(time) || time>now || now-time>900000) continue;
+        if (name==="gear" || name==="chargingStatus") {
+          if (typeof metric.description==="string" && metric.description.trim()) row[name]=[time,metric.description.trim().slice(0,60)];
+        } else {
+          const v=metric[field];
+          if (v==null || !String(v).trim() || !Number.isFinite(Number(v)) || Number(v)<0) continue;
+          if (name==="session" ? /^kwh$/i.test(metric.units) : /^times$/i.test(metric.units) && Number.isInteger(Number(v))) row[name]=[time,Number(v)];
+        }
+      }
+    }
     if (Object.keys(row).length > 1) rows.push(row);
   }
   return rows;
@@ -105,6 +118,7 @@ function windows(from,to,shift,startTime,stopTime) {
 function summarize(serialNumber, samples, ranges) {
   const sums = {}, times = new Set();
   let soc=null;
+  const latest={};
   let estimated=false, intervals=0, lastSyncAt=null;
   for (const [start,end] of ranges) {
     const series = name => {
@@ -150,8 +164,12 @@ function summarize(serialNumber, samples, ranges) {
     }
     if (engine==null || idle>engine) idle=null;
     soc=series("soc").at(-1)?.[1] ?? soc;
-    const metrics={energyKwh:delta("energy"),chargedKwh:delta("charged"),engineHours:engine, fuelLitres:fuel, distanceKm:distance, idleHours:idle, lifts:delta("lifts")};
-    for (const name of ["engine","fuel","km","idle","lifts","energy","charged","soc"]) for (const [time] of series(name)) times.add(time);
+    for (const name of ["chargingStatus","gear","session"]) {
+      const point=series(name).at(-1);
+      if (point && (!latest[name] || point[0]>latest[name][0])) latest[name]=point;
+    }
+    const metrics={chargeCount:delta("cycles"),energyKwh:delta("energy"),chargedKwh:delta("charged"),engineHours:engine, fuelLitres:fuel, distanceKm:distance, idleHours:idle, lifts:delta("lifts")};
+    for (const name of ["engine","fuel","km","idle","lifts","energy","charged","soc","chargingStatus","gear","cycles","session"]) for (const [time] of series(name)) times.add(time);
     if (!Object.values(metrics).some(v=>v!=null)) continue;
     intervals++;
     for (const [key,value] of Object.entries(metrics)) if (value!=null) {
@@ -163,7 +181,7 @@ function summarize(serialNumber, samples, ranges) {
   const complete = key => sums[key+"Count"]===intervals ? total(key) : null;
   const engine=complete("engineHours"), idle=complete("idleHours"), fuel=complete("fuelLitres");
   if (times.size) lastSyncAt=new Date(Math.max(...times)).toISOString();
-  return {serialNumber, energyKwh:total("energyKwh"), chargedKwh:total("chargedKwh"), batteryPercent:soc, engineHours:total("engineHours"), idleHours:total("idleHours"),
+  return {serialNumber, chargeCount:total("chargeCount"), chargingStatus:latest.chargingStatus?.[1] ?? null, gear:latest.gear?.[1] ?? null, sessionKwh:latest.session?.[1] ?? null, energyKwh:total("energyKwh"), chargedKwh:total("chargedKwh"), batteryPercent:soc, engineHours:total("engineHours"), idleHours:total("idleHours"),
     workingHours:engine!=null && idle!=null ? round(engine-idle) : null,
     fuelLitres:total("fuelLitres"), distanceKm:total("distanceKm"), lifts:total("lifts"),
     fuelRate:sums.missingRate ? null : ratio(fuel,engine), efficiency:sums.missingEfficiency ? null : ratio(complete("distanceKm"),fuel),

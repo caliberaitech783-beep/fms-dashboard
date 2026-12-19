@@ -31,7 +31,7 @@ function normalizeDaily(row, electric = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   return { date, engineHours: number(s.workingHours), workingHours: number(s.jobHours),
     idleHours: number(s.idleTime ?? s.engineIdleTime), fuelLitres: electric ? null : number(s.oilConsumes),
-    ...(electric ? {energyKwh:number(s.energyConsumes),chargeHours:number(s.chargeTime)} : {}) };
+    ...(electric ? {chargedKwh:number(s.charCapa),chargeCount:number(s.charTimes),energyKwh:number(s.energyConsumes),chargeHours:number(s.chargeTime)} : {}) };
 }
 function summarize(rows) {
   const sum = key => { const values = rows.map(r => r[key]).filter(Number.isFinite); return values.length ? round(values.reduce((a,b) => a+b,0)) : null; };
@@ -48,7 +48,7 @@ function electricTotals(rows) {
     const values = rows.map(row=>row[field]).filter(Number.isFinite);
     return values.length ? round(values.reduce((a,b)=>a+b,0)) : null;
   };
-  return {energyKwh:sum("energyKwh"), chargeHours:sum("chargeHours")};
+  return {chargedKwh:sum("chargedKwh"),chargeCount:sum("chargeCount"),energyKwh:sum("energyKwh"), chargeHours:sum("chargeHours")};
 }
 let token, expires = 0;
 // Serialize daily and live requests, including login, within the timer host.
@@ -139,7 +139,7 @@ async function synchronize(options = {}) {
   }
   return { configured: true, updated, failures, reasons };
 }
-const metrics = ["engineHours", "workingHours", "idleHours", "fuelLitres", "energyKwh", "chargeHours"];
+const metrics = ["engineHours", "workingHours", "idleHours", "fuelLitres", "energyKwh", "chargeHours", "chargedKwh", "chargeCount"];
 const hasReading = row => metrics.some(field => Number.isFinite(row[field]));
 async function report(from, to, storage = store, selectedFleet = fleet) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}-\d{2}$/.test(to || "") || from > to)
