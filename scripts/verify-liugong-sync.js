@@ -65,6 +65,7 @@ async function main() {
       console.log(JSON.stringify({evWithEnergy:evReport.rows.filter(r=>r.energyKwh!=null).length,
         evDiesel:evReport.rows.filter(r=>r.fuelLitres!=null).length}));
       await coverage;
+      for (const {name,value} of settings) if (name.startsWith("CASE_")) process.env[name]=value;
       await require("./verify-category-readings").check(equipment,roster);
       if (!await liveCheck) throw Error("LiuGong live readings unavailable");
       const db = require("../src/lib/oem/background");

@@ -36,7 +36,9 @@ function reportingEquipment(rows) {
 }
 
 function subscribedFleet(rows) {
-  return reportingEquipment(rows).filter(row => equipmentOem(row) === "LiuGong").map(row => ({
+  const verified = new Set(fleet.map(machine=>machine.serialNumber));
+  return reportingEquipment(rows).filter(row => equipmentOem(row) === "LiuGong" &&
+    (verified.has(row.serialNumber) || electricModel(row) || row.subscription === "Subscribed")).map(row => ({
     serialNumber: row.serialNumber, doorNumber: row.equipment, model: row.model,
     electric: Boolean(electricModel(row)),
     productGroup: row.category === "PAY LOADER" ? "Pay Loader" : /truck|haul/i.test(row.category) || row.serialNumber.startsWith("LGI") ? "Mining Truck" : "Excavator",
