@@ -349,7 +349,8 @@ async function fetchMetricRecords(definition, template, vin, ranges, options) {
 
 function numericValues(records, name) {
   return records.flatMap((record) => {
-    const value = Number(record?.[name]);
+    if (record?.[name] == null || String(record[name]).trim()==="") return [];
+    const value = Number(record[name]);
     return Number.isFinite(value) ? [value] : [];
   });
 }
@@ -421,18 +422,25 @@ async function fetchCaseReport(options = {}) {
 
   const rows = await Promise.all(equipment.map(async (item) => {
     const vin = String(item.vin).trim();
-    const [operatingRecords, fuelRecords, idleRecords] = await Promise.all([
+    const metrics = await Promise.allSettled([
       fetchMetricRecords(METRIC_DEFINITIONS.operating, templates.operating, vin, ranges, requestOptions),
       fetchMetricRecords(METRIC_DEFINITIONS.fuel, templates.fuel, vin, ranges, requestOptions),
       fetchMetricRecords(METRIC_DEFINITIONS.idle, templates.idle, vin, ranges, requestOptions),
     ]);
+    const failure = metrics.find(res=>res.status==="rejected" &&
+      ["authentication","configuration","rate_limit"].includes(res.reason?.kind));
+    if (failure) throw failure.reason;
+    const [operatingRecords,fuelRecords,idleRecords]=metrics.map(res=>res.status==="fulfilled" ? res.value : []);
     return {
+      ...(metrics.some(res=>res.status==="rejected") ? {partial:true} : {}),
       machine: vin,
       model: String(item.model || "").trim() || null,
       ...aggregateCaseMetrics({ operatingRecords, fuelRecords, idleRecords }),
     };
   }));
 
+  if (rows.length && rows.every(r=>r.partial && r.workingHours==null && r.totalFuel==null && r.idleHours==null))
+    throw new CaseApiError("No usable CASE metrics", {kind:"upstream",statusCode:502});
   return {
     source: "CASE_EQUIPMENT_METRICS_LIVE",
     fetchedAt: new Date().toISOString(),
