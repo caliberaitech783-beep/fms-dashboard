@@ -22,6 +22,7 @@ const columns: DataTableColumn<Row>[] = [
   { header: "Period hours", render: row => metric(row.period?.hours ?? null) },
   { header: "Period idle (h)", render: row => metric(row.period?.idle ?? null) },
   { header: "Period fuel (L)", render: row => metric(row.period?.litres ?? null) },
+  { header: "Shifts with fuel", render: row => row.shifts.filter(s=>s.period?.litres!=null).length+" / "+row.shifts.length },
   { header: "Lifetime (h)", align: "right", render: row => metric(row.hours) },
   { header: "Lifetime idle (h)", align: "right", render: row => metric(row.idle) },
   { header: "Lifetime fuel (L)", align: "right", render: row => metric(row.litres) },
@@ -42,7 +43,7 @@ export default function VolvoCeDashboard({ fleet, filters }: { fleet: CeFleet; f
       actions={<button className="rounded border border-coal-200 px-3 py-2 text-sm font-semibold text-ore-700" aria-pressed={all} onClick={() => setAll(!all)}>
         {all ? "Use dashboard filters" : "Show all connected (" + fleet.rows.length + ")"}
       </button>}>
-      <p className="mb-3 text-sm text-coal-600">{all ? "All connected sites and models" : "Selected fleet"} · {rows.length} of {fleet.rows.length} machines. Period totals require two valid meter readings inside the selected window. Lifetime counters and live status are shown separately.</p>
+      <p className="mb-3 text-sm text-coal-600">{all ? "All connected sites and models" : "Selected fleet"} · {rows.length} of {fleet.rows.length} machines. Totals include measured shifts only. Each shift needs two distinct meter readings. Lifetime counters and live status are shown separately.</p>
       {rows.length ? <DataTable rows={rows} columns={columns} getRowKey={row => row.pin} /> :
         <p className="py-5 text-center">No excavators match these filters. Select Show all connected to see the full Volvo CE fleet.</p>}
     </Panel>

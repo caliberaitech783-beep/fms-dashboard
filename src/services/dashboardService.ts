@@ -151,6 +151,7 @@ function buildOverview(filters: DashboardFilters, filteredVehicles: Vehicle[], f
       return {
         ...row,
         efficiency: row.vehicle.company === "LiuGong" ? (typeof rate === "number" ? rate : null) : row.efficiency,
+        hasFuel: parts.some(record=>record.fuelConsumedLitres!=null),
         hasDistance: parts.some(record => Number.isFinite(record.distanceKm)),
         idlePercentage: cumulativeIdling(parts),
       };

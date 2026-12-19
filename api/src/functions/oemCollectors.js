@@ -27,7 +27,11 @@ app.timer("eicherSnapshotCollector", {
   schedule:"30 */5 * * * *", runOnStartup:true, useMonitor:true,
   handler:async ()=>{
     if (!hasEicherConfiguration()) return;
-    const result = await getEicherSnapshot({force:true});
+    const {listEquipment}=require("../lib/vehicles/equipmentMasterStore");
+    const {key, equipmentSite, equipmentOem}=require("../lib/vehicles/equipmentRoster");
+    const subscribedVins=new Set((await listEquipment()).filter(r=>r.subscription!=="Not subscribed"
+      && equipmentSite(r) && equipmentOem(r,"Eicher")==="Eicher").map(r=>key(r.serialNumber)).filter(Boolean));
+    const result = await getEicherSnapshot({force:true,subscribedVins});
     if (!result.meta?.lastSuccessfulUpdate || !result.telemetry?.length) throw Error("Eicher readings unavailable");
     await jobs.save("eicher",result);
     await require("../lib/oem/counters").append("eicher",result.telemetry.map(r=>({id:r.trackerId,meters:r.rawMetrics?.meters})));

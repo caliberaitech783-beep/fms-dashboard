@@ -1,3 +1,4 @@
+import { selectedShiftPeriods } from "../utils/dashboardPeriods";
 import { getAuthSession } from "../auth/sessionService";
 import { loadMaster } from "./dataAccess";
 import { siteFor } from "./equipmentRosterService";
@@ -28,19 +29,46 @@ export function isVolvoCeView(filters: DashboardFilters) {
 export async function loadCeFleet(filters: DashboardFilters) {
   const token = getAuthSession()?.token;
   if (!token) throw new Error("Please sign in.");
-  const query = new URLSearchParams({from: filters.dateFrom+"T"+filters.timeFrom+":00+05:30",to: filters.dateTo+"T"+filters.timeTo+(filters.timeTo==="23:59"?":59":":00")+"+05:30"});
-  const [response, roster] = await Promise.all([
-    fetch(base + "/integrations/volvo-ce/vehicles?"+query, {
-      headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(30000),
-    }),
-    loadMaster(),
-  ]);
-  if (!response.ok) throw new Error("Volvo CE synchronization unavailable.");
-  const { machines, syncedAt }: { machines: Machine[]; syncedAt: string } = await response.json();
+  const roster = await loadMaster();
+  const periods = new Map<string, ReturnType<typeof selectedShiftPeriods>>();
+  const now = new Date();
+  for (const entry of roster) {
+    const site = siteFor(entry.location);
+    if (site && !periods.has(site.id) && (/volvo/i.test(entry.oem) || /^VCE/i.test(entry.serialNumber))) {
+      periods.set(site.id, selectedShiftPeriods({...filters, siteId:site.id}, now));
+    }
+  }
+  const windowKey = (p: DashboardFilters) => new URLSearchParams({
+    from:p.dateFrom+"T"+p.timeFrom+":00+05:30", to:p.dateTo+"T"+p.timeTo+":00+05:30"
+  }).toString();
+  const queries = [...new Set([...periods.values()].flat().map(windowKey))];
+  if (!queries.length) queries.push("");
+  const results = new Map<string, { machines: Machine[]; syncedAt:string }>();
+  let next = 0;
+  await Promise.all(Array.from({length:Math.min(3,queries.length)},async()=>{
+    while(next<queries.length) {
+      const query=queries[next++];
+      const response=await fetch(base+"/integrations/volvo-ce/vehicles?"+query,{
+        headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(30000)
+      });
+      if(!response.ok) throw new Error("Volvo CE synchronization unavailable.");
+      results.set(query,await response.json());
+    }
+  }));
+  const {machines,syncedAt}=results.get(queries[0])!;
   const rows = machines.map(machine => {
     const entry = matchCeEquipment(machine, roster);
     const site = entry && siteFor(entry.location);
-    return { ...machine, equipment: entry?.equipment || machine.pin, site,
+    const shifts = (periods.get(site?.id ?? "") ?? []).map(p=>({
+      date:p.dateFrom,shift:p.shift,
+      period:results.get(windowKey(p))?.machines.find(m=>m.pin===machine.pin)?.period
+    }));
+    const sum = (field:"hours"|"idle"|"litres") => {
+      const values = shifts.flatMap(s=>s.period?.[field] ?? []);
+      return values.length ? values.reduce((a,b)=>a+b,0) : null;
+    };
+    const period = {hours:sum("hours"),idle:sum("idle"),litres:sum("litres")};
+    return { ...machine, period, shifts, equipment: entry?.equipment || machine.pin, site,
       location: site?.name || entry?.location || "Unassigned", model: entry?.model || machine.model || "—" };
   });
   return { rows, syncedAt };

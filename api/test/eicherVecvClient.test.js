@@ -478,3 +478,11 @@ test("extracts bearer tokens from common VECV response shapes", () => {
   assert.equal(extractBearerToken({ token: "header.payload.signature" }), "header.payload.signature");
   assert.equal(extractBearerToken({ ok: true }), null);
 });
+
+test("collector admits subscribed fuel-only chassis outside legacy list and keeps the source clock",()=>{
+  const result=normalizeEicherLocationPayload(null,{subscribedVins:new Set(["MC2UNLISTED000001"]),
+    fuelPayload:{fuelData:[{chassisNo:"MC2-UNLISTED000001",lifeTimeFuelConsumtion:123,lastUpdated:20260827120000},
+      {chassisNo:listEicherVehicleRegistry()[0].vin,lifeTimeFuelConsumtion:9,lastUpdated:20260827120000}]}});
+  assert.equal(result.telemetry.length,1);
+  assert.deepEqual(result.telemetry[0].rawMetrics.meters.litres,["2026-08-27T06:30:00.000Z",123]);
+});

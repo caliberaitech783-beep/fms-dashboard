@@ -34,17 +34,20 @@ export async function categoryReport(reportType: ReportType, f: DashboardFilters
   ]);
   const rows: ReportPreview["rows"] = [];
   const identity = ["Door no","Machine S/N","OEM","Model","Site"];
-  const columns = [...identity, "Engine hours","Idle hours","Fuel (L)","Avg fuel (L/h)","Idling (%)",
+  const split = reportType === "Shift-wise Fuel Report";
+  const columns = [...identity, ...(split ? ["Date","Shift"] : []), "Engine hours","Idle hours","Fuel (L)","Avg fuel (L/h)","Idling (%)",
     ...(onlyVolvo ? ["Lifetime hours","Lifetime idle (h)","Lifetime fuel (L)","Fuel level (%)","Last reading"] : [])];
   for (const r of ce?.rows ?? []) {
     if (!matches(f,r.site,r.model)) continue;
-    const {hours, idle, litres}=r.period ?? {};
-    rows.push({"Door no":r.equipment,"Machine S/N":r.pin,OEM:"Volvo",Model:r.model,Site:r.location,
+    for (const part of split ? r.shifts : [{period:r.period,date:"",shift:""}]) {
+    const {hours, idle, litres}=part.period ?? {};
+    rows.push({"Door no":r.equipment,"Machine S/N":r.pin,OEM:"Volvo",Model:r.model,Site:r.location, ...(split ? {Date:part.date,Shift:part.shift} : {}),
       "Engine hours":hours ?? null,"Idle hours":idle ?? null,"Fuel (L)":litres ?? null,
       "Avg fuel (L/h)":hours && litres!=null ? Number((litres/hours).toFixed(2)) : null,
       "Idling (%)":hours && idle!=null ? Number((idle*100/hours).toFixed(2)) : null,
       ...(onlyVolvo ? {"Lifetime hours":r.hours,"Lifetime idle (h)":r.idle,"Lifetime fuel (L)":r.litres,"Fuel level (%)":r.level,"Last reading":r.lastReading}
         : {})});
+    }
   }
   for (const r of lg?.rows ?? []) rows.push(Object.fromEntries(columns.map(k=>[k,k==="OEM"?"LiuGong":r[k] ?? null])));
   return { ...base, rows, columns, oem:onlyVolvo?"Volvo CE":"Multiple",
