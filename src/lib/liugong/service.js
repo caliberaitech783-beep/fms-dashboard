@@ -31,7 +31,7 @@ function normalizeDaily(row, electric = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   return { date, engineHours: number(s.workingHours), workingHours: number(s.jobHours),
     idleHours: number(s.idleTime ?? s.engineIdleTime), fuelLitres: electric ? null : number(s.oilConsumes),
-    ...(electric ? {chargedKwh:number(s.charCapa),chargeCount:number(s.charTimes),energyKwh:number(s.energyConsumes),chargeHours:number(s.chargeTime)} : {}) };
+    ...(electric ? {energyCounter:number(s.cumulativeEnergyConsumption),hoursCounter:number(s.cumulativeWorkingHours),chargedKwh:number(s.charCapa),chargeCount:number(s.charTimes),energyKwh:number(s.energyConsumes),chargeHours:number(s.chargeTime)} : {}) };
 }
 function summarize(rows) {
   const sum = key => { const values = rows.map(r => r[key]).filter(Number.isFinite); return values.length ? round(values.reduce((a,b) => a+b,0)) : null; };
@@ -118,13 +118,25 @@ async function synchronize(options = {}) {
       const fresh = rowsFrom(data)
         .filter(row => !row.public?.overallUnitSn || row.public.overallUnitSn === m.serialNumber)
         .map(row => normalizeDaily(row,m.electric))
-        .filter(row => row && row.date >= firstDate && row.date <= day(now) && hasReading(row));
+        .filter(row => row && row.date >= firstDate && row.date <= day(now) && (hasReading(row) || row.energyCounter!=null || row.hoursCounter!=null));
       if (!fresh.length) throw Object.assign(new Error("No readings"), {code:"empty"});
       const prior = await storage.loadSnapshot(m.serialNumber);
       const byDate = new Map((prior?.payload?.rows || []).map(r => [r.date, r]));
-      for (const row of fresh) {
+      for (const row of fresh.sort((a,b)=>a.date.localeCompare(b.date))) {
         const previous = byDate.get(row.date);
         if (previous) for (const field of metrics) row[field] ??= previous[field] ?? null;
+        if (/^LGILGP33/.test(m.serialNumber)) {
+          const priorDay=byDate.get(new Date(Date.parse(row.date+"T00:00Z")-86400000).toISOString().slice(0,10));
+          for (const [meter,target,max] of [["energyCounter","energyKwh",Infinity],["hoursCounter","engineHours",24]]) {
+            if (row[target]!=null || !Number.isFinite(row[meter]) || !Number.isFinite(priorDay?.[meter])) continue;
+            const delta=row[meter]-priorDay[meter];
+            if (delta>=0 && delta<=max) row[target]=round(delta);
+          }
+          if (row.engineHours!=null && row.engineHours<=24) {
+            if (row.workingHours!=null && row.workingHours<=row.engineHours) row.idleHours ??= round(row.engineHours-row.workingHours);
+            if (row.idleHours!=null && row.idleHours<=row.engineHours) row.workingHours ??= round(row.engineHours-row.idleHours);
+          }
+        }
         byDate.set(row.date, row);
       }
       const rows = [...byDate.values()].sort((a,b) => a.date.localeCompare(b.date)).slice(-90);

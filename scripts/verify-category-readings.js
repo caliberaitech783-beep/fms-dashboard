@@ -28,7 +28,7 @@ async function check(equipment,fleet) {
       const data=await live.report([[start,start+8*h]],fleet);
       for(const name of new Set(fleet.map(m=>(m.electric?"EV ":"")+m.productGroup))){
         const rows=data.rows.filter((r,i)=>(fleet[i].electric?"EV ":"")+fleet[i].productGroup===name);
-        report("LiuGong "+name,rows,["engineHours","fuelLitres","distanceKm","energyKwh","chargedKwh","batteryPercent"],{paired:rows.filter(r=>r.intervals>0).length});
+        report("LiuGong "+name,rows,["engineHours","workingHours","idleHours","fuelLitres","distanceKm","energyKwh","chargedKwh","batteryPercent"],{dailyReferences:rows.filter(r=>r.dailyReference?.energyKwh!=null && r.dailyReference?.workingHours!=null && r.dailyReference?.idleHours!=null).length,paired:rows.filter(r=>r.intervals>0).length});
       }
     },
     async scania(){
