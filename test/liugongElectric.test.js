@@ -36,3 +36,26 @@ test("EV shifts use separate timestamped meters without treating charging state 
   assert.equal(row.energyKwh,null);
   assert.equal(row.batteryPercent,null);
 });
+
+test("LET600 shows charge events and status separately from energy used and battery percent",()=>{
+ const t=Date.parse("2026-12-18T10:00Z");
+ const samples=[0,1].flatMap(i=>{
+   const now=t+i*300000, dateTime=new Date(now).toISOString();
+   return live.normalize([{EquipmentHeader:{PIN:ev[0].serialNumber},
+     batteryPackSoc:{dateTime,batteryPackSoc:1,description:"Parked Charging"},
+     currentGear:{dateTime,description:"Neutral Gear"},
+     cumulativeChargingTimes:{dateTime,cumulativeChargingTimes:String(30+i),units:"times"},
+     capacityPerCharg:{dateTime,capacityPerCharg:10+i,units:"kwh"}
+   }],now,ev);
+ });
+ const r=live.summarize(ev[0].serialNumber,samples,[[t,t+300000]]);
+ assert.equal(r.chargingStatus,"Parked Charging");
+ assert.equal(r.gear,"Neutral Gear");
+ assert.equal(r.chargeCount,1);
+ assert.equal(r.sessionKwh,11);
+ assert.equal(r.batteryPercent,null);
+ assert.equal(r.chargedKwh,null);
+ assert.equal(r.energyKwh,null);
+ const day=service.normalizeDaily({static:{dateFormate:"2026-12-18",charCapa:971,charTimes:2,energyConsumes:861}},true);
+ assert.deepEqual([day.chargedKwh,day.chargeCount,day.energyKwh],[971,2,861]);
+});
