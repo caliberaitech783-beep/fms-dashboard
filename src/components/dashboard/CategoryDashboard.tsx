@@ -14,7 +14,7 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
   const ev = filters.fleetGroup === "EV";
   const yesterday = new Date(Date.now()+19800000-86400000).toISOString().slice(0,10);
   const day = filters.dateFrom < yesterday ? filters.dateFrom : yesterday;
-  const fields = (ev ? ["Energy used (kWh)","Charged (kWh)","Charge events","Charging (h)","Engine hours","Working hours"] :
+  const fields = (ev ? ["Energy used (kWh)","Charged (kWh)","Charge events","Charging (h)","Engine hours","Working hours","Idle hours"] :
     ["Fuel (L)","Total Fuel","Engine hours","Working hours","Working","Idle hours","Idle"]).filter(k=>columns.includes(k));
   const values = (key:string) => rows.flatMap(r=>typeof r[key] === "number" && Number.isFinite(r[key]) ?
     [{name:r["Door no"] || r.Machine || r["Machine S/N"], value:r[key]}] : []);

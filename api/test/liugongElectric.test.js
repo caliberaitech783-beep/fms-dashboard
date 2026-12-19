@@ -59,3 +59,48 @@ test("LET600 shows charge events and status separately from energy used and batt
  const day=service.normalizeDaily({static:{dateFormate:"2026-12-18",charCapa:971,charTimes:2,energyConsumes:861}},true);
  assert.deepEqual([day.chargedKwh,day.chargeCount,day.energyKwh],[971,2,861]);
 });
+
+test("LET600 night shift uses consumption and productive meters independently of charging",async()=>{
+ const ranges=live.windows("2026-12-17","2026-12-17","C");
+ const t=ranges[0][0],serial=ev[0].serialNumber;
+ const points=[-1,0,1,9].flatMap(i=>{
+   const now=t+i*3600000,dateTime=new Date(now).toISOString();
+   return live.normalize([{EquipmentHeader:{PIN:serial},
+     BatteryCumulativeDisChargedenergy:{dateTime,units:"kWh",BatteryCumulativeDisChargedenergy:300+i*20},
+     CumulativeHours:{dateTime,Hour:50+i},
+     CumulativeOperatingHours:{dateTime,Hour:40+i*0.75},
+     cumulativeChargeCapacity:{dateTime,units:"kwh",cumulativeChargeCapacity:100+i*10}
+   }],now,ev);
+ });
+ const r=live.summarize(serial,points,ranges);
+ assert.deepEqual([r.energyKwh,r.chargedKwh,r.workingHours,r.idleHours],[20,10,0.75,0.25]);
+ const day={date:"2026-12-16",energyKwh:990,workingHours:10,idleHours:5};
+ const data=await live.report(ranges,[ev[0]],{readLive:async()=>[{rows:points.slice(0,2)}],loadSnapshot:async()=>({payload:{rows:[day]}})},t+3600000);
+ assert.deepEqual(data.rows[0].dailyReference,day);
+ assert.equal(data.rows[0].energyKwh,null);
+ assert.equal(data.rows[0].workingHours,null);
+ points[2].energy[1]=1;
+ assert.equal(live.summarize(serial,points,ranges).energyKwh,null);
+});
+test("LET600 idle and work deltas use aligned meter timestamps and reject impossible totals",()=>{
+ const ranges=live.windows("2026-12-18","2026-12-18","A"),t=ranges[0][0];
+ const rows=[0,1].map(i=>({work:[t+i*3600000,4+i*0.5],idle:[t+i*3600000,2+i*0.25]}));
+ const r=live.summarize(ev[0].serialNumber,rows,ranges);
+ assert.deepEqual([r.engineHours,r.workingHours,r.idleHours],[0.75,0.5,0.25]);
+ rows[1].idle[1]=3;
+ assert.equal(live.summarize(ev[0].serialNumber,rows,ranges).workingHours,null);
+});
+
+test("daily fallback differences use consecutive dates only and survive reset",async t=>{
+ const original=process.env;
+ process.env={...original,LIUGONG_ACCESS_KEY:"test",LIUGONG_ACCESS_SECRET:"test"};
+ t.after(()=>{process.env=original;});
+ let saved;
+ const input=[["15",100,30],["16",230,35],["17",10,2],["19",60,6]];
+ await service.synchronize({fleet:[ev[0]],now:new Date("2026-12-19T12:00Z"),pause:async()=>{},
+   request:async path=>path.includes("login")?{data:"test"}:{data:input.map(([day,cumulativeEnergyConsumption,cumulativeWorkingHours])=>({static:{
+     dateFormate:"2026-12-"+day,cumulativeEnergyConsumption,cumulativeWorkingHours,idleTime:2}}))},
+   store:{loadSnapshot:async()=>null,saveSnapshot:async(_,data)=>{saved=data.rows;}}});
+ assert.deepEqual(saved.map(r=>r.energyKwh),[null,130,null,null]);
+ assert.equal(saved[1].workingHours,3);
+});

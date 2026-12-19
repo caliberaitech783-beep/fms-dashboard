@@ -5,7 +5,7 @@ import type { ReportPreview, ReportType } from "../types/reports";
 import { filterVehicles } from "../utils/filters";
 import { getWorkbookModelName } from "../constants/modelMake";
 const base = (import.meta.env.VITE_AUTH_API_BASE_URL ?? "https://cmll-fms-api-b3-783.azurewebsites.net/api").replace(/\/$/, "");
-interface DailyRow { chargingStatus?:string; gear?:string; chargeCount?:number; sessionKwh?:number; energyKwh?: number; chargedKwh?: number; chargeHours?: number; batteryPercent?: number; intervals?: number; firstReading?: string; idleSource?: string; distanceKm?: number; efficiency?: number; lifts?: number; serialNumber: string; engineHours: number | null; workingHours: number | null;
+interface DailyRow { dailyReference?: {date:string;energyKwh?:number;workingHours?:number;idleHours?:number}; chargingStatus?:string; gear?:string; chargeCount?:number; sessionKwh?:number; energyKwh?: number; chargedKwh?: number; chargeHours?: number; batteryPercent?: number; intervals?: number; firstReading?: string; idleSource?: string; distanceKm?: number; efficiency?: number; lifts?: number; serialNumber: string; engineHours: number | null; workingHours: number | null;
   idleHours: number | null; fuelLitres: number | null; fuelRate: number | null;
   idlePercent: number | null; workPercent: number | null; daysReported: number; lastSyncAt: string | null }
 interface Payload { byShift?: {shift:string; rows:DailyRow[]}[]; start?: string; end?: string; vehicles: Vehicle[]; rows?: DailyRow[]; notice?: string; generatedAt?: string; integration?: IntegrationSource }
@@ -67,21 +67,26 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
       columns.splice(columns.indexOf("Charged (kWh)")+1,0,"Charge events",...(live ? ["Charging status","Gear","Per charge (kWh)"] : []));
       if (live && onlyTippers) {
         const available = (field:keyof DailyRow)=>data.rows?.some(r=>selected.some(v=>v.trackerId===r.serialNumber) && r[field]!=null);
-        const optional:Record<string,keyof DailyRow>={"Engine hours":"engineHours","Working hours":"workingHours","Idle hours":"idleHours","Energy used (kWh)":"energyKwh","Battery (%)":"batteryPercent","Work (%)":"workPercent","Idling (%)":"idlePercent","Distance (km)":"distanceKm","Lifts":"lifts","Idle source":"idleSource"};
+        const optional:Record<string,keyof DailyRow>={"Engine hours":"engineHours","Battery (%)":"batteryPercent","Work (%)":"workPercent","Idling (%)":"idlePercent","Distance (km)":"distanceKm","Lifts":"lifts","Idle source":"idleSource"};
         for (const [label,field] of Object.entries(optional)) if (!available(field) && columns.includes(label)) columns.splice(columns.indexOf(label),1);
       }
     }
     const groups = data.byShift ?? [{shift, rows:data.rows ?? []}];
     if (data.byShift) columns.splice(2,0,"Shift");
     const bySerial = new Map(data.rows?.map(r => [r.serialNumber, r]));
+    const reference=tippers && live && !data.byShift && selected.some(v=>bySerial.get(v.trackerId)?.dailyReference);
+    if (reference) columns.push("Daily reference date","Daily energy (kWh)","Daily work (h)","Daily idle (h)");
+    const tipperRows=selected.filter(v=>v.electric && v.assetType==="Tipper").map(v=>bySerial.get(v.trackerId));
+    const coverageFor=(key:keyof DailyRow)=>tipperRows.filter(r=>r?.[key]!=null).length+"/"+tipperRows.length;
     const count = selected.filter(v => ((live ? bySerial.get(v.trackerId)?.intervals : bySerial.get(v.trackerId)?.daysReported) ?? 0) > 0).length;
     const coverage = count ? count + " of " + selected.length + " machines have readings." :
       live ? "No measured intervals yet. Two distinct readings inside the period are required." : "No daily readings received for these dates. Try the previous completed day.";
-    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: [coverage, tippers && "LiuGong charging values vary widely across LET600 trucks. Confirm meter scaling before comparing charged kWh. Energy used is reported separately.", tippers && live && "LET600 shift readings show charging. Status, gear and per-charge energy are the latest observations in the period. Select a completed day with All Shifts for energy used and operating hours. Battery percentage and distance are unavailable.", data.notice].filter(Boolean).join(" "),
+    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: [coverage, tippers && "LiuGong charging values vary widely across LET600 trucks. Confirm meter scaling before comparing charged kWh. Energy used is reported separately.", tippers && live && ("LET600 meter coverage for energy used " + coverageFor("energyKwh") + ", working hours " + coverageFor("workingHours") + ", idle hours " + coverageFor("idleHours") + ". Dashes mean there are no valid meter pairs in the selected period. " + (reference ? "Daily reference columns show the OEM day indicated, separately from shift totals." : "Select a completed day with All Shifts for daily totals.")), data.notice].filter(Boolean).join(" "),
       period: { date: filters.dateFrom, shift: live ? shift : "ALL_DAY", start: data.start ?? `${filters.dateFrom}T00:00:00+05:30`,
         end: data.end ?? `${filters.dateTo}T23:59:59+05:30`, timezone: "Asia/Kolkata" },
       rows: groups.flatMap(group => selected.map(v => { const r = group.rows.find(item=>item.serialNumber===v.trackerId); return {
         ...(data.byShift ? { Shift:group.shift } : {}),
+        ...(reference ? {"Daily reference date":r?.dailyReference?.date ?? null,"Daily energy (kWh)":r?.dailyReference?.energyKwh ?? null,"Daily work (h)":r?.dailyReference?.workingHours ?? null,"Daily idle (h)":r?.dailyReference?.idleHours ?? null} : {}),
         "Door no": v.doorNumber ?? null, "Machine S/N": v.trackerId, "Product group": v.assetType === "Loader" ? "Pay Loader" : v.electric ? "Electric Tipper" : v.assetCategory === "Truck" ? "Mining Truck" : "Excavator",
         Model: v.modelNumber, Site: v.siteName || null, "Engine hours": r?.engineHours ?? null,
         "Working hours": r?.workingHours ?? null, "Idle hours": r?.idleHours ?? null,
