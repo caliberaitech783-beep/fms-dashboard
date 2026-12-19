@@ -6,13 +6,15 @@ const fmt = (v:number) => v.toLocaleString("en-IN",{maximumFractionDigits:2});
 const panel = "rounded-xl border border-coal-200 bg-white p-4";
 const colors = ["#6537b2","#0b9488","#e75468","#3574cb","#b97513"];
 
-export function CategoryDashboard({preview,filters}:{preview?:ReportPreview;filters:DashboardFilters}) {
+export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:ReportPreview;filters:DashboardFilters;onFiltersChange:(filters:DashboardFilters)=>void}) {
   const [search,setSearch] = useState("");
   if (!preview || preview.processing) return <p role="status">{preview?.notice || "Loading equipment readings…"}</p>;
   if (preview.error) return <p role="alert">{preview.error.message}</p>;
   const {rows,columns} = preview;
   const ev = filters.fleetGroup === "EV";
-  const fields = (ev ? ["Energy used (kWh)","Charged (kWh)","Charging (h)","Engine hours","Working hours"] :
+  const yesterday = new Date(Date.now()+19800000-86400000).toISOString().slice(0,10);
+  const day = filters.dateFrom < yesterday ? filters.dateFrom : yesterday;
+  const fields = (ev ? ["Energy used (kWh)","Charged (kWh)","Charge events","Charging (h)","Engine hours","Working hours"] :
     ["Fuel (L)","Total Fuel","Engine hours","Working hours","Working","Idle hours","Idle"]).filter(k=>columns.includes(k));
   const values = (key:string) => rows.flatMap(r=>typeof r[key] === "number" && Number.isFinite(r[key]) ?
     [{name:r["Door no"] || r.Machine || r["Machine S/N"], value:r[key]}] : []);
@@ -40,6 +42,10 @@ export function CategoryDashboard({preview,filters}:{preview?:ReportPreview;filt
           <small>{data.length} of {rows.length} reporting</small></div>;
       })}
     </div>
+    {ev && rows.some(r=>r["Product group"]==="Electric Tipper") && (filters.shift!=="All" || filters.dateTo>yesterday || filters.timePeriodMode==="custom") &&
+      <button className="rounded-lg border border-ore-700 bg-white px-3 py-2 text-sm font-semibold text-ore-700" onClick={()=>onFiltersChange({...filters,dateFrom:day,dateTo:day,timeFrom:"00:00",timeTo:"23:59",timePeriodMode:"schedule",shift:"All"})}>
+        View daily energy and hours · {day}
+      </button>}
     {preview.notice && <p className="text-sm text-coal-600">{preview.notice}</p>}
     {!rows.length ? <p className={panel}>No matching equipment. Check region, site and model.</p> : <>
       <div className="grid gap-3 md:grid-cols-2">

@@ -268,7 +268,7 @@ function renderSection(
       if (isVolvoCeView(filters)) return data.ceFleet
         ? <VolvoCeDashboard key={JSON.stringify(filters)} fleet={data.ceFleet} filters={filters} />
         : <LoadingState />;
-      if (equipmentView(filters)) return <CategoryDashboard preview={data.category} filters={filters} />;
+      if (equipmentView(filters)) return <CategoryDashboard preview={data.category} filters={filters} onFiltersChange={onFiltersChange} />;
       return <ManagementDashboard overview={data.overview} loading={data.loading} filters={filters} onFiltersChange={onFiltersChange} />;
     case "fleet":
       return <FleetDashboard rows={data.fleetRows} alerts={data.alerts} loading={data.loading} onReload={onFleetReload} onRefresh={onFleetRefresh} />;
