@@ -39,7 +39,7 @@ async function collectConnections(rows) {
       for(const t of saved?.value.telemetry || []) add(t.trackerId,t.rawMetrics?.gpsTimestamp);
     }),
     db.read("case-equipment").then(saved=>{
-      for(const row of saved?.value.equipment || []) add(row.vin,row.lastReading || row.lastReportedTime);
+      for(const row of saved?.value.equipment || []) add(row.vin,row.lastReading || row.lastReportedTime || row.engine?.at);
     })
   ]);
   await db.save("last-readings",Object.fromEntries(times));

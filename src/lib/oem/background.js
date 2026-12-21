@@ -110,7 +110,7 @@ async function history(start,end,store={read,enqueue}) {
 }
 
 async function caseReport(period) {
-  const key = "case-" + JSON.stringify(period);
+  const key = "case-v2-" + JSON.stringify(period);
   const snapshot = await read(key);
   const now = Date.now(), end = Date.parse(period.to);
   if (!snapshot || Date.parse(snapshot.savedAt) < end && now-Date.parse(snapshot.savedAt) > 300000) {
@@ -123,6 +123,6 @@ async function collectCase(period) {
   if (Date.parse(period.from) >= Date.now()) throw Error("Future CASE period");
   const to = new Date(Math.floor(Math.min(Date.now(),Date.parse(period.to))/1000)*1000).toISOString();
   const result = await getCaseReport({...period,to,force:true});
-  await save("case-"+JSON.stringify(period),result);
+  await save("case-v2-" + JSON.stringify(period),result);
 }
 module.exports = {fetchWindow,read,save,enqueue,drain,hours,history,collectHour,caseReport,collectCase,HOUR};
