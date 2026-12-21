@@ -263,7 +263,7 @@ function validateMetricPayload(payload, definition) {
 }
 
 function lastPageNumber(payload, template, env = process.env) {
-  const lastLink = (Array.isArray(payload?.Links) ? payload.Links : [])
+  const lastLink = [payload?.Links].flat()
     .find((link) => String(link?.rel || "").toLowerCase() === "last");
   if (!lastLink?.href) return 1;
 
@@ -301,7 +301,7 @@ async function fetchMetricPage(definition, template, request, options) {
     ...options,
     label: definition.pathName,
   }));
-  const data = payload?.TimeSeries ?? payload;
+  const data = payload?.[definition.payloadName + "Messages"] ?? payload?.TimeSeries ?? payload;
   const field = definition.payloadName;
   if (data?.[field] && !Array.isArray(data[field]) && typeof data[field] === "object") {
     return validateMetricPayload({...data, [field]: [data[field]]}, definition);

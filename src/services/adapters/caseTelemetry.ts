@@ -2,6 +2,7 @@ import type { FleetTelemetryRecord, Vehicle } from "../../types/fleet";
 
 export interface CaseEngine {
   at: string | null;
+  positionAt?: string | null;
   running: boolean | null;
   hours: number | null;
   fuel: number | null;
@@ -11,7 +12,7 @@ export interface CaseEngine {
 
 // A roster sync is not an engine event. Never use fetch time to refresh a stale reading.
 export function caseTelemetry(vehicle: Vehicle, engine: CaseEngine | null, now = Date.now()): FleetTelemetryRecord | null {
-  if (!engine?.at || typeof engine.running !== "boolean") return null;
+  if (!engine?.at) return null;
   const age = (now - Date.parse(engine.at)) / 60000;
   if (!Number.isFinite(age) || age < 0) return null;
   const stale = age > 30;
@@ -25,11 +26,12 @@ export function caseTelemetry(vehicle: Vehicle, engine: CaseEngine | null, now =
     idleHours: null, stoppedHours: null, offlineHours: null, availableHours: null,
     fuelConsumedLitres: null, fuelFilledLitres: null, fuelLevelLitres: null, fuelLevelPercent: engine.fuel,
     trips: null, capacityM3: null, productionM3: null, leadKm: null,
-    status: stale ? "unknown" : engine.running ? "running" : "stopped",
+    status: stale || engine.running === null ? "unknown" : engine.running ? "running" : "stopped",
     truckEfficiencyKmPerLitre: null, hemmFuelRateLitrePerHour: null, fuelPerTrip: null, fuelPerM3: null,
     idlePercentage: null, runningPercentage: null, utilizationPercentage: null,
     rawMetrics: {
-      eventType: engine.running ? "Engine running" : "Engine stopped", eventTime: engine.at,
+      positionTime: engine.positionAt,
+      eventType: engine.running === null ? "Telemetry only" : engine.running ? "Engine running" : "Engine stopped", eventTime: engine.at,
       isStale: stale, freshnessState: stale ? "stale" : age > 10 ? "delayed" : "fresh",
       lifetimeEngineHours: engine.hours, fuelPercent: engine.fuel, adBluePercent: engine.def,
     },

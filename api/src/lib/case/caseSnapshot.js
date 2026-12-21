@@ -19,6 +19,23 @@ function numeric(value, max = Infinity) {
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
 }
+function timeOf(row) {
+  return instant(row?.datetime ?? row?.["@_datetime"] ?? row?.dateTime ?? row?.DateTime ?? row?.["@_dateTime"]);
+}
+
+function latestEngine(rows, now = Date.now()) {
+  let latest = null;
+  for (const row of [rows].flat()) {
+    if (!row || (Number(row.EngineNumber) > 1)) continue;
+    const at = timeOf(row);
+    if (!at || Date.parse(at) > now || (latest && latest.at >= at)) continue;
+    const value = String(row.Running).trim().toLowerCase();
+    if (["true","1","on","running"].includes(value)) latest = { at, running: true };
+    if (["false","0","off","stopped"].includes(value)) latest = { at, running: false };
+  }
+  return latest;
+}
+
 function normalizeSnapshot(payload, vin) {
   const body = payload.SingleEquipment ?? payload.Fleet ?? payload;
   const machines = body.Equipment ?? body;
@@ -27,17 +44,16 @@ function normalizeSnapshot(payload, vin) {
     return String(header?.VIN || header?.SerialNumber || "").trim().toUpperCase() === vin.toUpperCase();
   });
   if (!item) return { issue: "VIN mismatch" };
-  const engine = [item.EngineStatus].flat().find(row => row && (!row.EngineNumber || Number(row.EngineNumber) === 1));
-  const at = instant(engine?.datetime ?? engine?.["@_datetime"] ?? engine?.dateTime);
-  const value = String(engine?.Running).trim().toLowerCase();
-  const running = ["true", "1", "on", "running"].includes(value) ? true
-    : ["false", "0", "off", "stopped"].includes(value) ? false : null;
+  const engine = latestEngine(item.EngineStatus);
+  const lastSignal = [item.Location,item.CumulativeOperatingHours,item.FuelRemaining,item.DEFRemaining,item.FuelUsedLast24,item.Distance]
+    .map(timeOf).filter(at => at && Date.parse(at) <= Date.now()).sort().pop();
   return {
-    at, running,
+    at: engine?.at || lastSignal || null, running: engine?.running ?? null,
+    positionAt: timeOf(item.Location),
     hours: numeric(item.CumulativeOperatingHours?.Hour),
     fuel: numeric(item.FuelRemaining?.Percent, 100),
     def: numeric(item.DEFRemaining?.Percent, 100),
-    issue: running === null || !at ? "No timestamped engine signal" : null,
+    issue: !engine ? "No timestamped engine signal" : null,
   };
 }
 
@@ -49,25 +65,58 @@ async function withSnapshots(payload, {env = process.env, fetchImpl = globalThis
   root.pathname = root.pathname.replace(/\/equipment$/i, "/Fleet/Equipment/");
   const equipment = [];
   let paused = false;
+  const now = Date.now();
+  const iso = n => new Date(n).toISOString().replace(/\.\d+Z$/, "Z");
+  async function request(path, accept) {
+    const res = await fetchImpl(new URL(path, root).href, {
+      redirect: "error",
+      signal: AbortSignal.timeout(Math.min(10000, timeoutMs(env))),
+      headers: {
+        Accept: accept,
+        Authorization: "Bearer " + bearerValue(config.accessToken),
+        "Ocp-Apim-Subscription-Key": config.subscriptionKey,
+      },
+    });
+    if (res.status === 429 || res.status === 401) paused = true;
+    if (!res.ok) return {issue: "HTTP " + res.status};
+    const body = await res.text();
+    return {data: body.trim() ? parseDocument(body) : {}};
+  }
+
   async function load(item) {
     const vin = String(item.vin || "").trim();
     if (!/^[a-z0-9_-]+$/i.test(vin)) return {issue: "Invalid VIN"};
     if (paused) return {issue: "Snapshot deferred"};
+    let snapshot;
     try {
-      const res = await fetchImpl(new URL(vin, root).href, {
-        redirect: "error",
-        signal: AbortSignal.timeout(Math.min(10000, timeoutMs(env))),
-        headers: {
-          Accept: "application/xml",
-          Authorization: "Bearer " + bearerValue(config.accessToken),
-          "Ocp-Apim-Subscription-Key": config.subscriptionKey,
-        },
-      });
-      if (res.status === 429 || res.status === 401) paused = true;
-      if (!res.ok) return {issue: "Snapshot HTTP " + res.status};
-      return normalizeSnapshot(parseDocument(await res.text()), vin);
+      const response = await request(vin, "application/xml");
+      if (response.issue) return {issue: "Snapshot " + response.issue};
+      snapshot = normalizeSnapshot(response.data, vin);
     } catch {
       return {issue: "Snapshot unavailable"};
+    }
+    if (paused || snapshot.issue === "VIN mismatch" || (snapshot.running !== null && Date.parse(snapshot.at) >= now - 30*60000)) return snapshot;
+    // Ask for engine events independently when the single-equipment snapshot lacks recent state.
+    const path = vin + "/EngineCondition/" + iso(now - 30*60000) + "/" + iso(now) + "/";
+    try {
+      const response = await request(path + "1", "application/json");
+      if (response.issue) return {...snapshot, issue:"Engine history " + response.issue};
+      const body = response.data.EngineStatusMessages ?? response.data;
+      let latest = latestEngine(body.EngineStatus ?? body.EngineCondition, now);
+      const last = [body.Links].flat().find(link => link?.rel === "last");
+      // Read only the page number. Never forward credentials to a URL returned by a machine.
+      const page = Number(String(last?.href || "").split("?")[0].split("/").pop());
+      if (page > 1 && Number.isInteger(page) && page <= 100 && !paused) {
+        const tail = await request(path + page, "application/json");
+        if (tail.issue) return {...snapshot,issue:"Engine history " + tail.issue};
+        const result = tail.data.EngineStatusMessages ?? tail.data;
+        const end = latestEngine(result.EngineStatus ?? result.EngineCondition, now);
+        if (end && (!latest || end.at > latest.at)) latest = end;
+      }
+      if (latest && (snapshot.running === null || !snapshot.at || latest.at > snapshot.at)) return {...snapshot,...latest,issue:null};
+      return snapshot;
+    } catch {
+      return {...snapshot,issue:"Engine history unavailable"};
     }
   }
   for (let i = 0; i < payload.equipment.length; i += 4) {

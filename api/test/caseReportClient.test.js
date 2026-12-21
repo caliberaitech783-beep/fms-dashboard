@@ -173,6 +173,7 @@ test("FieldOps snapshots retain stopped and zero values and isolate per-VIN fail
   const {equipment: result} = await withSnapshots({equipment}, {env: reportEnv, fetchImpl: async (url, init) => {
     assert.equal(init.headers.Authorization, "Bearer test-token");
     assert.equal(init.headers["Ocp-Apim-Subscription-Key"], "test-subscription");
+    if (url.includes("/EngineCondition/")) return {ok:true, text:async()=>JSON.stringify({EngineStatus:[]})};
     const vin = url.split("/").pop();
     assert.equal(url, "https://api-data.cnh.com/v1/Fleet/Equipment/" + vin);
     if (vin === "B") return { ok:false, status:403 };
@@ -201,4 +202,26 @@ test("G20 reports a denied VIN without erasing other machines", async () => {
   assert.equal(data.rows[0].totalFuel,null);
   assert.deepEqual(data.rows[0].issues,["hours 403","fuel 403","idle 403"]);
   assert.equal(data.rows[1].totalFuel,7);
+});
+
+test("engine history uses the newest valid timestamp even when location is newer", async () => {
+  const at = new Date(Date.now()-120000).toISOString();
+  const before = new Date(Date.now()-240000).toISOString();
+  const location = new Date(Date.now()-10000).toISOString();
+  const result = await withSnapshots({equipment:[{vin:"G20"},{vin:"G10"}]}, {env:reportEnv,fetchImpl:async url=>{
+    const vin = url.includes("/G20") ? "G20":"G10";
+    if (!url.includes("EngineCondition")) return {ok:true,text:async()=>JSON.stringify({
+      Equipment:{EquipmentHeader:{VIN:vin},Location:{datetime:location},CumulativeOperatingHours:{Hour:374}}
+    })};
+    if (vin==="G10") return {ok:true,text:async()=>JSON.stringify({EngineStatus:[]})};
+    if (url.endsWith("/2")) return {ok:true,text:async()=>'<EngineStatusMessages><EngineStatus datetime="'+at+'"><Running>false</Running></EngineStatus></EngineStatusMessages>'};
+    return {ok:true,text:async()=>JSON.stringify({Links:[{rel:"last",href:"https://api-data.cnh.com/v1/2"}],
+      EngineStatus:[{datetime:before,Running:true}]})};
+  }});
+  const [a,b] = result.equipment;
+  assert.equal(a.engine.at,at);
+  assert.equal(a.engine.running,false);
+  assert.equal(a.engine.hours,374);
+  assert.equal(b.engine.at,location);
+  assert.equal(b.engine.running,null);
 });
