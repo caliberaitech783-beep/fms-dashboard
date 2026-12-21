@@ -1,3 +1,4 @@
+import { caseTelemetry, type CaseEngine } from "./caseTelemetry";
 import { getAuthSession } from "../../auth/sessionService";
 import type { IntegrationSource, Vehicle } from "../../types/fleet";
 
@@ -13,6 +14,7 @@ export interface CaseEquipmentDevice {
 }
 
 export interface CaseEquipment {
+  engine: CaseEngine | null;
   vin: string | null;
   companyName: string | null;
   companyId: string | null;
@@ -28,11 +30,13 @@ export interface CaseEquipmentSnapshot {
   fetchedAt: string;
   equipment: CaseEquipment[];
   vehicles: Vehicle[];
+  telemetry: NonNullable<ReturnType<typeof caseTelemetry>>[];
   integration: IntegrationSource;
 }
 
 export interface CaseEquipmentMetricRow {
   machine: string;
+  issues?: string[];
   model: string | null;
   totalFuel: number | null;
   averageFuelPerHour: number | null;
@@ -76,6 +80,16 @@ function numberValue(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+function normalizeEngine(raw: unknown): CaseEngine | null {
+  const value = objectValue(raw);
+  if (!value) return null;
+  return {
+    at: textValue(value.at), running: typeof value.running === "boolean" ? value.running : null,
+    hours: numberValue(value.hours), fuel: numberValue(value.fuel), def: numberValue(value.def),
+    issue: textValue(value.issue),
+  };
+}
+
 function normalizeEquipment(value: unknown): CaseEquipment | null {
   const record = objectValue(value);
   if (!record) return null;
@@ -89,6 +103,7 @@ function normalizeEquipment(value: unknown): CaseEquipment | null {
     })
     : [];
   return {
+    engine: normalizeEngine(record.engine),
     vin: textValue(record.vin),
     companyName: textValue(record.companyName),
     companyId: textValue(record.companyId),
@@ -135,14 +150,22 @@ function toVehicle(equipment: CaseEquipment): Vehicle | null {
 }
 
 function buildSnapshot(equipment: CaseEquipment[], fetchedAt = new Date().toISOString()): CaseEquipmentSnapshot {
+  const telemetry: CaseEquipmentSnapshot["telemetry"] = [];
   const vehicles = equipment.flatMap((item) => {
     const vehicle = toVehicle(item);
-    return vehicle ? [vehicle] : [];
+    if (!vehicle) return [];
+    const record = caseTelemetry(vehicle, item.engine);
+    if (record) {
+      vehicle.status = record.status;
+      telemetry.push(record);
+    } else vehicle.caseIssue = item.engine?.issue || "No timestamped engine signal";
+    return [vehicle];
   });
   return {
     source: CASE_EQUIPMENT_SOURCE,
     fetchedAt,
     equipment,
+    telemetry,
     vehicles,
     integration: {
       id: "live-integration-case",
@@ -171,6 +194,7 @@ function normalizeReportPayload(value: unknown): CaseEquipmentReportSnapshot | n
     if (!row || !machine) return [];
     return [{
       machine,
+      issues: Array.isArray(row.issues) ? row.issues.map(String) : [],
       model: textValue(row.model),
       totalFuel: numberValue(row.totalFuel),
       averageFuelPerHour: numberValue(row.averageFuelPerHour),

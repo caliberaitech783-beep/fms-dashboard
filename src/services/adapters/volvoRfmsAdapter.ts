@@ -374,10 +374,11 @@ async function mockVehicleContext() {
 }
 
 async function liveAwareTelemetry(): Promise<FleetTelemetryRecord[]> {
-  const [volvoSnapshot, scaniaSnapshot, eicherSnapshot, records, context] = await Promise.all([
+  const [volvoSnapshot, scaniaSnapshot, eicherSnapshot, caseSnapshot, records, context] = await Promise.all([
     fetchLiveSnapshot(),
     fetchScaniaLiveSnapshot(),
     fetchEicherLiveSnapshot(),
+    fetchCaseEquipmentSnapshot(),
     mockAdapter.fetchTelemetry(),
     mockVehicleContext(),
   ]);
@@ -387,6 +388,7 @@ async function liveAwareTelemetry(): Promise<FleetTelemetryRecord[]> {
     ...(volvoSnapshot?.telemetry ?? []),
     ...(scaniaSnapshot?.telemetry ?? []),
     ...(eicherSnapshot?.telemetry ?? []),
+    ...(caseSnapshot?.telemetry ?? []),
   ];
 }
 
@@ -454,7 +456,7 @@ export async function fetchSelectedOemFleet(company: string): Promise<{ vehicles
   }
   if (company === "Case") {
     const snapshot = await fetchCaseEquipmentSnapshot();
-    return { vehicles: snapshot?.vehicles ?? [], records: [], unavailable: !snapshot };
+    return { vehicles: snapshot?.vehicles ?? [], records: snapshot?.telemetry ?? [], unavailable: !snapshot };
   }
   if (company === "LiuGong") {
     try { return { vehicles: await fetchLiuGongVehicles(true), records: [] }; }
