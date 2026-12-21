@@ -84,6 +84,7 @@ function normalizeEngine(raw: unknown): CaseEngine | null {
   const value = objectValue(raw);
   if (!value) return null;
   return {
+    positionAt: textValue(value.positionAt),
     at: textValue(value.at), running: typeof value.running === "boolean" ? value.running : null,
     hours: numberValue(value.hours), fuel: numberValue(value.fuel), def: numberValue(value.def),
     issue: textValue(value.issue),
@@ -157,6 +158,7 @@ function buildSnapshot(equipment: CaseEquipment[], fetchedAt = new Date().toISOS
     const record = caseTelemetry(vehicle, item.engine);
     if (record) {
       vehicle.status = record.status;
+      if (item.engine?.running == null) vehicle.caseIssue = item.engine?.issue || "No engine reading";
       telemetry.push(record);
     } else vehicle.caseIssue = item.engine?.issue || "No timestamped engine signal";
     return [vehicle];

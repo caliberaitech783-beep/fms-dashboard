@@ -10,7 +10,7 @@ test("CASE uses the engine sample clock and never turns missing or stale reading
   assert.equal(caseTelemetry(vehicle, {...engine,running:false}, now)?.status,"stopped");
   assert.equal(caseTelemetry(vehicle, engine, now+31*60000)?.status,"unknown");
   assert.equal(caseTelemetry(vehicle, engine, now-1),null);
-  assert.equal(caseTelemetry(vehicle, {...engine,running:null},now),null);
+  assert.equal(caseTelemetry(vehicle, {...engine,running:null},now)?.status,"unknown");
   assert.equal(caseTelemetry(vehicle, engine, now)?.fuelLevelPercent,0);
   assert.equal(caseTelemetry(vehicle, engine, now)?.runningHours,null);
 });
