@@ -15,12 +15,7 @@ const DEFAULT_METRIC_CONCURRENCY = 8;
 const DEFAULT_REQUEST_RETRIES = 2;
 const DEFAULT_MAX_REPORT_DAYS = 31;
 const MAX_CASE_SEGMENT_MS = 30 * 24 * 60 * 60 * 1000;
-const DEFAULT_REPORT_EXCLUDED_VINS = [
-  "HBZN865CCPAF30889",
-  "HBZN865CEPAF30673",
-  "HBZN865CKPAF31559",
-  "HBZN865CPNAF27703",
-];
+const { parseDocument } = require("./caseSnapshot");
 
 const METRIC_DEFINITIONS = {
   operating: {
@@ -69,7 +64,7 @@ function reportExcludedVins(env = process.env) {
     .split(",")
     .map((vin) => vin.trim().toUpperCase())
     .filter(Boolean);
-  return new Set([...DEFAULT_REPORT_EXCLUDED_VINS, ...configured]);
+  return new Set(configured);
 }
 
 function normalizedIso(value, label) {
@@ -219,9 +214,9 @@ async function fetchCaseJson(url, options) {
       if (!result.ok) throw httpFailure(result.status);
       const responseText = await result.text();
       try {
-        return responseText ? JSON.parse(responseText) : null;
+        return responseText ? parseDocument(responseText) : null;
       } catch {
-        throw new CaseApiError(`CASE ${options.label} response was not valid JSON.`, {
+        throw new CaseApiError(`CASE ${options.label} response was not valid JSON or XML.`, {
           kind: "invalid_json",
           statusCode: 502,
         });
@@ -306,7 +301,12 @@ async function fetchMetricPage(definition, template, request, options) {
     ...options,
     label: definition.pathName,
   }));
-  return validateMetricPayload(payload, definition);
+  const data = payload?.TimeSeries ?? payload;
+  const field = definition.payloadName;
+  if (data?.[field] && !Array.isArray(data[field]) && typeof data[field] === "object") {
+    return validateMetricPayload({...data, [field]: [data[field]]}, definition);
+  }
+  return validateMetricPayload(data, definition);
 }
 
 async function fetchMetricRange(definition, template, vin, range, options) {
@@ -428,11 +428,15 @@ async function fetchCaseReport(options = {}) {
       fetchMetricRecords(METRIC_DEFINITIONS.idle, templates.idle, vin, ranges, requestOptions),
     ]);
     const failure = metrics.find(res=>res.status==="rejected" &&
-      ["authentication","configuration","rate_limit"].includes(res.reason?.kind));
+      res.reason?.upstreamStatus !== 403 && ["authentication","configuration","rate_limit"].includes(res.reason?.kind));
     if (failure) throw failure.reason;
     const [operatingRecords,fuelRecords,idleRecords]=metrics.map(res=>res.status==="fulfilled" ? res.value : []);
     return {
-      ...(metrics.some(res=>res.status==="rejected") ? {partial:true} : {}),
+      ...(metrics.some(res=>res.status==="rejected") ? {
+        partial:true,
+        issues: metrics.map((res,i)=>res.status==="rejected"
+          ? ["hours","fuel","idle"][i] + " " + (res.reason?.upstreamStatus || res.reason?.kind || "unavailable") : null).filter(Boolean),
+      } : {}),
       machine: vin,
       model: String(item.model || "").trim() || null,
       ...aggregateCaseMetrics({ operatingRecords, fuelRecords, idleRecords }),

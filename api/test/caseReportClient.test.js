@@ -98,14 +98,9 @@ test("accepts only bounded same-origin CASE pagination", () => {
   }] }, template, reportEnv));
 });
 
-test("excludes the four retired CASE machines from reports", () => {
-  const excluded = reportExcludedVins(reportEnv);
-  assert.deepEqual([...excluded].sort(), [
-    "HBZN865CCPAF30889",
-    "HBZN865CEPAF30673",
-    "HBZN865CKPAF31559",
-    "HBZN865CPNAF27703",
-  ].sort());
+test("only explicitly configured exclusions are applied", () => {
+  assert.equal(reportExcludedVins(reportEnv).size, 0);
+  assert.deepEqual([...reportExcludedVins({CASE_REPORT_EXCLUDED_VINS:" ex1,EX2 "})],["EX1","EX2"]);
 });
 
 test("combines equipment and all three live CASE metric responses", async () => {
@@ -121,7 +116,7 @@ test("combines equipment and all three live CASE metric responses", async () => 
       let response;
       if (url.endsWith("/equipment")) {
         response = { equipment: [
-          { vin: "TEST-VIN", model: "865C", devices: [] },
+          { vin: "HBZN865CLPAF32704", model: "865C", devices: [] },
           { vin: "HBZN865CCPAF30889", model: "865C", devices: [] },
           { vin: "HBZN865CEPAF30673", model: "865C", devices: [] },
           { vin: "HBZN865CKPAF31559", model: "865C", devices: [] },
@@ -144,18 +139,17 @@ test("combines equipment and all three live CASE metric responses", async () => 
     },
   });
 
-  assert.equal(requested.length, 4);
-  assert.equal(payload.equipmentCount, 1);
+  assert.equal(requested.length, 16);
+  assert.equal(payload.equipmentCount, 5);
   assert.ok(requested.every(({ init }) => init.headers.Authorization === "Bearer test-token"));
-  assert.deepEqual(payload.rows, [{
-    machine: "TEST-VIN",
-    model: "865C",
-    totalFuel: 20,
-    averageFuelPerHour: 2.857143,
-    workingHours: 7,
-    idleHours: 3,
-    utilization: 70,
-  }]);
+  assert.equal(new Set(payload.rows.map(row=>row.machine)).size,5);
+  for (const row of payload.rows) {
+    assert.equal(requested.filter(r=>r.url.includes("/"+row.machine+"/")).length,3);
+    assert.deepEqual(row, {
+      machine: row.machine, model: '865C', totalFuel: 20, averageFuelPerHour: 2.857143,
+      workingHours: 7, idleHours: 3, utilization: 70,
+    });
+  }
 });
 
 test("a missing CASE idle series preserves measured fuel without fabricating utilization", async()=>{
@@ -171,4 +165,40 @@ test("a missing CASE idle series preserves measured fuel without fabricating uti
   assert.equal(result.rows[0].idleHours,null);
   assert.equal(result.rows[0].utilization,null);
   assert.equal(result.rows[0].partial,true);
+});
+
+const { withSnapshots } = require("../src/lib/case/caseSnapshot");
+test("FieldOps snapshots retain stopped and zero values and isolate per-VIN failures", async () => {
+  const equipment = ["A","B","C","D","E","F"].map(vin => ({vin}));
+  const {equipment: result} = await withSnapshots({equipment}, {env: reportEnv, fetchImpl: async (url, init) => {
+    assert.equal(init.headers.Authorization, "Bearer test-token");
+    assert.equal(init.headers["Ocp-Apim-Subscription-Key"], "test-subscription");
+    const vin = url.split("/").pop();
+    assert.equal(url, "https://api-data.cnh.com/v1/Fleet/Equipment/" + vin);
+    if (vin === "B") return { ok:false, status:403 };
+    if (vin === "F") throw Error("offline");
+    return {ok:true, text:async()=>`<SingleEquipment><Equipment><EquipmentHeader><VIN>${vin==="D"?"X":vin}</VIN></EquipmentHeader>
+      <EngineStatus datetime="2026-12-21T10:30:00Z"><Running>${vin==="A"?"false":vin==="E"?"invalid":"1"}</Running></EngineStatus>
+      <FuelRemaining><Percent>0</Percent></FuelRemaining></Equipment></SingleEquipment>`};
+  }});
+  assert.equal(result[0].engine.running,false);
+  assert.equal(result[0].engine.at,"2026-12-21T10:30:00.000Z");
+  assert.equal(result[0].engine.fuel,0);
+  assert.equal(result[1].engine.issue,"Snapshot HTTP 403");
+  assert.equal(result[2].engine.running,true);
+  assert.equal(result[3].engine.issue,"VIN mismatch");
+  assert.equal(result[4].engine.running,null);
+  assert.equal(result[5].engine.issue,"Snapshot unavailable");
+});
+
+test("G20 reports a denied VIN without erasing other machines", async () => {
+  const data = await fetchCaseReport({env:reportEnv,from:"2026-06-01T00:00:00Z",to:"2026-06-01T08:00:00Z",force:true,
+    fetchImpl:async url=>{
+      if(url.includes("/HBZN865CLPAF32704/")) return {ok:false,status:403};
+      if(url.endsWith("/equipment")) return {ok:true,text:async()=>JSON.stringify({equipment:[{vin:"HBZN865CLPAF32704"},{vin:"OTHER"}]})};
+      return {ok:true,text:async()=>JSON.stringify({FuelUsed:[{FuelConsumed:7}],CumulativeOperatingHours:[],CumulativeIdleHours:[]})};
+    }});
+  assert.equal(data.rows[0].totalFuel,null);
+  assert.deepEqual(data.rows[0].issues,["hours 403","fuel 403","idle 403"]);
+  assert.equal(data.rows[1].totalFuel,7);
 });

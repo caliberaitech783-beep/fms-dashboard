@@ -400,8 +400,12 @@ async function buildCaseReport(
   const { filteredVehicles } = await getFilteredPortalData({ ...filters, company: "Case" });
   const identifier = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const metrics = new Map(snapshot.rows.map(row => [identifier(row.machine), row]));
+  const gaps: string[] = [];
   const rows = filteredVehicles.map(vehicle => {
     const row = metrics.get(identifier(vehicle.trackerId)) || metrics.get(identifier(vehicle.vehicleNumber));
+    const reason = !row ? "VIN missing from report" : row.issues?.length ? row.issues.join(", ")
+      : row.totalFuel == null && row.workingHours == null && row.idleHours == null ? "no readings for this period" : "";
+    if (reason) gaps.push(vehicle.vehicleNumber + " (" + reason + ")");
     return {
       Machine: vehicle.vehicleNumber,
       "Total Fuel": caseMetricValue(row?.totalFuel ?? null),
@@ -422,7 +426,7 @@ async function buildCaseReport(
     period: { date: filters.dateFrom, shift: filters.shift, site: filters.siteId === "All" ? "All sites" : filters.siteId.replace(/^site-(wcl|ncl)-/, "").replace(/-/g, " "), start: snapshot.period.from, end: snapshot.period.to, timezone: "Asia/Kolkata" },
     live: true,
     source: snapshot.source,
-    notice: "Generated from saved CASE readings. Fuel is in litres, Working and Idle are hours, and Utilization is percent. Missing API values are shown as --.",
+    notice: "Generated from saved CASE readings. Fuel is in litres, Working and Idle are hours, and Utilization is percent. Missing API values are shown as --." + (gaps.length ? " Check " + gaps.join(", ") : ""),
     meta: {
       rawRecordCount: snapshot.equipmentCount,
       finalFilteredVehicleCount: rows.length,

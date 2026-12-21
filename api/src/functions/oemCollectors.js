@@ -3,6 +3,7 @@ const jobs = require("../lib/oem/background");
 const { getCaseEquipment, caseConfiguration } = require("../lib/case/caseClient");
 const { validateDateRange } = require("../lib/case/caseReportClient");
 const { getEicherSnapshot, hasEicherConfiguration } = require("../lib/eicher/vecvClient");
+const { withSnapshots } = require("../lib/case/caseSnapshot");
 const { HOUR } = jobs;
 
 app.timer("scaniaHistoryCollector", {
@@ -47,7 +48,7 @@ app.timer("caseMetricsCollector", {
     const now = Date.now();
     if (!saved || now-Date.parse(saved.savedAt)>270000) {
       const equipment = await getCaseEquipment({force:true});
-      if (equipment.equipment.length) await jobs.save("case-equipment",equipment);
+      if (equipment.equipment.length) await jobs.save("case-equipment", await withSnapshots(equipment));
       const local = now+5.5*HOUR;
       const midnight = Math.floor(local/(24*HOUR))*24*HOUR-5.5*HOUR;
       const shift = Math.floor((local-5*HOUR)/(8*HOUR))*8*HOUR-0.5*HOUR;

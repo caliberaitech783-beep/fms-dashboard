@@ -11,7 +11,7 @@ import { LoadingState } from "../ui/LoadingState";
 import { Panel } from "../ui/Panel";
 import { StatusBadge } from "../ui/StatusBadge";
 
-type LiveFilter = "ALL" | "MOVING" | "STANDSTILL" | "PARKED" | "OFFLINE" | "UNKNOWN" | "STALE";
+type LiveFilter = "ALL" | "ENGINE_ON" | "ENGINE_OFF" | "MOVING" | "STANDSTILL" | "PARKED" | "OFFLINE" | "UNKNOWN" | "STALE";
 type LiveSort = "EVENT_TIME" | "STANDSTILL" | "ODOMETER" | "FUEL" | "VIN";
 
 interface FleetDashboardProps {
@@ -163,6 +163,8 @@ export function FleetDashboard({ rows, alerts, loading, onReload, onRefresh }: F
           </label>
           <select value={liveFilter} onChange={(event) => setLiveFilter(event.target.value as LiveFilter)} className="h-10 rounded-md border border-coal-200 bg-white px-3 text-sm text-coal-800 outline-none focus:border-ore-600 focus:ring-2 focus:ring-ore-100">
             <option value="ALL">All vehicle states</option>
+            <option value="ENGINE_ON">Engine running</option>
+            <option value="ENGINE_OFF">Engine stopped</option>
             <option value="MOVING">Moving</option>
             <option value="STANDSTILL">Engine-on standstill</option>
             <option value="PARKED">Parked / ignition off</option>
@@ -307,9 +309,10 @@ function EicherStatusPanel({ row }: { row: FleetVehicleRow }) {
 
 function LiveStatus({ row }: { row: FleetVehicleRow }) {
   if (!isLiveOemSource(row.vehicle.source)) return <StatusBadge status={row.vehicle.status} />;
+  if (row.vehicle.caseIssue) return <Badge tone="warning">{row.vehicle.caseIssue}</Badge>;
   const stale = rawBoolean(row, "isStale");
   const movement = normalizedMovement(row);
-  const tone = stale || movement === "OFFLINE" ? "danger" : movement === "MOVING" ? "good" : movement === "STANDSTILL" ? "warning" : "neutral";
+  const tone = stale || movement === "OFFLINE" ? "danger" : (movement === "MOVING" || movement === "ENGINE_ON") ? "good" : movement === "STANDSTILL" ? "warning" : "neutral";
   return <Badge tone={tone}>{movementLabel(movement, stale)}</Badge>;
 }
 
@@ -329,6 +332,8 @@ function freshnessLabel(value: string | null) {
 
 function movementLabel(value: string | null, stale: boolean) {
   if (stale) return "Data stale";
+  if (value === "ENGINE_ON") return "Engine running";
+  if (value === "ENGINE_OFF") return "Engine stopped";
   if (value === "MOVING") return "Moving";
   if (value === "STANDSTILL") return "Engine-on standstill";
   if (value === "PARKED") return "Parked / ignition off";
@@ -338,6 +343,9 @@ function movementLabel(value: string | null, stale: boolean) {
 }
 
 function normalizedMovement(row: FleetVehicleRow): Exclude<LiveFilter, "ALL" | "STALE"> {
+  if (row.vehicle.source === "CASE_EQUIPMENT_LIVE") {
+    return row.vehicle.status === "running" ? "ENGINE_ON" : row.vehicle.status === "stopped" ? "ENGINE_OFF" : "UNKNOWN";
+  }
   const movement = rawString(row, "movementState");
   if (movement === "MOVING" || movement === "STANDSTILL" || movement === "PARKED" || movement === "OFFLINE" || movement === "UNKNOWN") return movement;
   if (row.vehicle.status === "running") return "MOVING";
