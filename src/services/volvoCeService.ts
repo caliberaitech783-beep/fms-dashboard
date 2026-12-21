@@ -3,7 +3,7 @@ import { getAuthSession } from "../auth/sessionService";
 import { loadMaster } from "./dataAccess";
 import { siteFor } from "./equipmentRosterService";
 import type { DashboardFilters } from "../types/fleet";
-import { ceChassis, matchCeEquipment } from "../utils/volvoCe";
+import { ceChassis, cePin, ceRoster } from "../utils/volvoCe";
 
 interface Machine {
   period?: { hours:number|null; idle:number|null; litres:number|null } | null;
@@ -29,7 +29,7 @@ export function isVolvoCeView(filters: DashboardFilters) {
 export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=false) {
   const token = getAuthSession()?.token;
   if (!token) throw new Error("Please sign in.");
-  const roster = await loadMaster();
+  const roster = ceRoster(await loadMaster());
   const periods = new Map<string, ReturnType<typeof selectedShiftPeriods>>();
   const now = new Date();
   for (const entry of roster) {
@@ -60,23 +60,22 @@ export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=fal
   }));
   if(unavailable) results.clear();
   const {machines,syncedAt}=results.get(queries[0]) ?? {machines:[],syncedAt:""};
-  const connected = new Set(machines.map(m=>matchCeEquipment(m,roster)?.serialNumber));
-  const missing: Machine[] = roster.filter(e=>ceChassis.has(e.serialNumber) && !connected.has(e.serialNumber))
-    .map(e=>({pin:e.serialNumber,chassis:ceChassis.get(e.serialNumber)!,serial:null,model:e.model,hours:null,
-      idle:null,litres:null,level:null,running:null,engineAt:null,lastReading:null}));
-  const rows = [...machines,...missing].map(machine => {
-    const entry = matchCeEquipment(machine, roster);
+  const rows = roster.map(entry => {
+    const pin=entry.serialNumber;
+    const reading=machines.find(m=>m.pin===pin) ?? machines.find(m=>cePin(m.pin)===pin);
+    const machine:Machine=reading ?? {pin,chassis:ceChassis.get(pin)!,serial:null,model:entry.model,hours:null,
+      idle:null,litres:null,level:null,running:null,engineAt:null,lastReading:null};
     const site = entry && siteFor(entry.location);
     const shifts = (periods.get(site?.id ?? "") ?? []).map(p=>({
       date:p.dateFrom,shift:p.shift,
-      period:results.get(windowKey(p))?.machines.find(m=>m.pin===machine.pin)?.period
+      period:results.get(windowKey(p))?.machines.find(m=>cePin(m.pin)===pin)?.period
     }));
     const sum = (field:"hours"|"idle"|"litres") => {
       const values = shifts.flatMap(s=>s.period?.[field] ?? []);
       return values.length ? values.reduce((a,b)=>a+b,0) : null;
     };
     const period = {hours:sum("hours"),idle:sum("idle"),litres:sum("litres")};
-    return { ...machine, period, shifts, inFeed: !missing.includes(machine), masterPin:entry?.serialNumber || machine.pin, equipment: entry?.equipment || machine.pin, site,
+    return { ...machine, pin, period, shifts, inFeed: !!reading, masterPin:pin, equipment: entry.equipment, site,
       location: site?.name || entry?.location || "Unassigned", model: entry?.model || machine.model || "—" };
   });
   return { rows, syncedAt, unavailable };

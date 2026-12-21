@@ -1,6 +1,6 @@
 import type { ReportPreview } from "../types/reports";
 import type { CeFleet } from "../services/volvoCeService";
-import { ceChassis } from "./volvoCe.ts";
+import { ceChassis, cePin } from "./volvoCe.ts";
 import { csvRecords } from "./equipmentCsv.ts";
 
 type Row = ReportPreview["rows"][number];
@@ -65,18 +65,19 @@ export function mergeCeExports(master:ReportPreview,xlsx:string,csv:string,bookN
   const rows:Row[]=[];
   const seen=new Set<string>();
   for(const r of book.filter(r=>r.some(Boolean))) {
-    const [,pin,id]=r;
+    const pin=cePin(r[1]),id=r[2];
     const match=master.rows.find(m=>m["PIN 17"]===pin);
-    if(!match || (match["Chassis ID"] && match["Chassis ID"]!==id) || !byId.has(id) || seen.has(pin) || seen.has(id) || byId.size!==values.length)
+    if(!match) continue;
+    if((match["Chassis ID"] && match["Chassis ID"]!==id) || !byId.has(id) || seen.has(pin) || seen.has(id) || byId.size!==values.length)
       throw Error("Check filters and files. Each PIN and chassis must match exactly once in the selected fleet and exports.");
     seen.add(pin);seen.add(id);
     rows.push({Asset:match.Asset,"PIN 17":pin,"Chassis ID":id,Site:match.Site,
       ...Object.fromEntries(fuel.map((k,i)=>[k,number(byId.get(id)![i+2])])),
       ...Object.fromEntries(operating.map((k,i)=>[k,number(r[i+3])]))});
   }
-  if(!rows.length || rows.length!==values.length) throw Error("The machine lists differ.");
+  if(!rows.length) throw Error("No subscribed machines match these files and filters.");
   const ft=period(csvName),mt=period(bookName);
-  const total=data.find(r=>/Group.*machines/i.test(r[0]));
+  const total=rows.length===values.length && data.find(r=>/Group.*machines/i.test(r[0]));
   const checks=total?[0,3,4].map(i=>{
     const key=fuel[i],sum=round(rows.reduce((n,r)=>n+Number(r[key]),0));
     return key+" "+total[i+2]+(sum!==number(total[i+2])?" (rows "+sum+")":"");
