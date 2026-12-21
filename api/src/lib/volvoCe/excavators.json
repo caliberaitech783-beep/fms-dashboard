@@ -1,0 +1,7 @@
+[
+  { "equipment": "VPC117-86424", "pin": "VCEC480DC00286424" },
+  { "equipment": "VPC118-86427", "pin": "VCEC480DL00286427" },
+  { "equipment": "VPC148-86638", "pin": "VCEC480DH00286638" },
+  { "equipment": "VPC152-86791", "pin": "VCEP480DP00286791", "alias": "VCEC480DP00286791" },
+  { "equipment": "VPC151-86789", "pin": "VCEC480DK00286789" }
+]

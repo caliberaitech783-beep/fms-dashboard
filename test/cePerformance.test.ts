@@ -1,10 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cePerformance,mergeCeExports } from "../src/utils/cePerformance.ts";
-import { matchCeEquipment } from "../src/utils/volvoCe.ts";
+import { ceRoster, cePin, matchCeEquipment } from "../src/utils/volvoCe.ts";
 import { buildTabularPdf } from "../src/utils/tabularPdf.ts";
 
-const pin="VCEC480DE00286415", chassis="EC480286415";
+const pin="VCEC480DC00286424", chassis="EC480286424";
+test("Volvo CE is limited to five subscribed machines including the alternate VPC152 PIN",()=>{
+  const pins=[pin,"VCEC480DL00286427","VCEC480DH00286638","VCEC480DP00286791","VCEC480DK00286789"];
+  const rows=ceRoster([...pins,"VCEP480DP00286791","VCEC480DE00286415"].map(serialNumber=>({serialNumber})) as Parameters<typeof ceRoster>[0]);
+  assert.deepEqual(rows.map(r=>r.equipment),["VPC117-86424","VPC118-86427","VPC148-86638","VPC152-86791","VPC151-86789"]);
+  assert.equal(cePin(pins[3]),"VCEP480DP00286791");
+  assert.equal(cePin("EC480286791"),"VCEP480DP00286791");
+});
 const machines=[{pin,masterPin:pin, equipment:"VPC114",location:"Gauri Pauni",inFeed:true,
   period:{hours:6,idle:1,litres:80},shifts:[
     {date:"2026-12-20",shift:"A",period:{hours:4,idle:1,litres:80}},
