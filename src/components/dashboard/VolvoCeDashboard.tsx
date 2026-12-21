@@ -9,6 +9,7 @@ import "./management.css";
 type Row = CeFleet["rows"][number];
 const metric = (n: number | null) => n == null ? "—" : formatNumber(n, 1);
 function engine(row: Row) {
+  if (!row.inFeed) return "Absent from feed";
   if (row.running == null || !row.engineAt) return "Unknown";
   if (!(Date.now() - Date.parse(row.engineAt) < 30 * 60000)) return "Stale";
   return row.running ? "Running" : "Off";
@@ -41,9 +42,9 @@ export default function VolvoCeDashboard({ fleet, filters }: { fleet: CeFleet; f
     <Panel title="Volvo CE · Excavators"
       subtitle={"Last sync " + formatDateTime(fleet.syncedAt) + " · Every 15 minutes" + (delayed ? " · Sync delayed" : "")}
       actions={<button className="rounded border border-coal-200 px-3 py-2 text-sm font-semibold text-ore-700" aria-pressed={all} onClick={() => setAll(!all)}>
-        {all ? "Use dashboard filters" : "Show all connected (" + fleet.rows.length + ")"}
+        {all ? "Use dashboard filters" : "Show all machines (" + fleet.rows.length + ")"}
       </button>}>
-      <p className="mb-3 text-sm text-coal-600">{all ? "All connected sites and models" : "Selected fleet"} · {rows.length} of {fleet.rows.length} machines. Totals include measured shifts only. Each shift needs two distinct meter readings. Lifetime counters and live status are shown separately.</p>
+      <p className="mb-3 text-sm text-coal-600">{all ? "All sites and models" : "Selected fleet"} · {rows.length} machines · {rows.filter(r=>r.inFeed).length} listed by Volvo CE. Totals include measured shifts only. Each shift needs two distinct meter readings. Lifetime counters and live status are shown separately.</p>
       {rows.length ? <DataTable rows={rows} columns={columns} getRowKey={row => row.pin} /> :
         <p className="py-5 text-center">No excavators match these filters. Select Show all connected to see the full Volvo CE fleet.</p>}
     </Panel>

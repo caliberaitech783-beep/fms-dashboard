@@ -42,6 +42,7 @@ export const reportTypes: ReportType[] = [
 ];
 
 export interface ReportPreview {
+  ceSections?: { title:string; columns:string[] }[];
   displayTitle?: string;
   reportType: ReportType;
   generatedAt: string;
