@@ -37,11 +37,22 @@ function wrap(value: string, width: number, size: number): string[] {
 
 /** Print all columns and rows, retaining missing values and repeating headings on every page. */
 export function buildTabularPdf(preview: ReportPreview, context: TabularPdfContext = {}) {
-  const wide = preview.columns.length > 10;
+  const pages = preview.ceSections?.flatMap(section=>tablePages({...preview,columns:section.columns,
+    displayTitle:(preview.displayTitle || "Volvo CE")+" | "+section.title},context)) ?? tablePages(preview,context);
+  const wide = !!preview.ceSections || preview.columns.length > 10;
+  const width = wide ? 1191 : 842, height = wide ? 842 : 595;
+  const oem = preview.oem || context.company || "All OEMs";
+  const margin=30;
+  pages.forEach((page,index)=>page.push(`BT /F1 8 Tf 0.08 0.13 0.18 rg 1 0 0 1 ${margin} 17 Tm (${escape("CMLL FMS | "+oem+" | Page "+(index+1)+" of "+pages.length)}) Tj ET`));
+  return encodePages(pages,width,height);
+}
+
+function tablePages(preview:ReportPreview,context:TabularPdfContext) {
+  const wide = !!preview.ceSections || preview.columns.length > 10;
   const width = wide ? 1191 : 842, height = wide ? 842 : 595, margin = 30;
   const fontSize = 9, lineHeight = 12;
   const columns = preview.columns.length ? preview.columns : ["Status"];
-  const weights = columns.map(column => /machine|serial|registration|vehicleNumber|last sync/i.test(column) ? 2 : /site|model|driver/i.test(column) ? 1.4 : 1);
+  const weights = columns.map(column => /PIN 17|Chassis ID|machine|serial|registration|vehicleNumber|last sync/i.test(column) ? 2 : /site|model|driver/i.test(column) ? 1.4 : 1);
   const weight = weights.reduce((a, b) => a + b, 0);
   const widths = weights.map(w => (width - margin * 2) * w / weight);
   const caseLabels: Record<string, string> = { "Total Fuel": "Total fuel (L)", "Average fuel per hour": "Avg fuel (L/h)", Working: "Working (h)", Idle: "Idle (h)", Utilization: "Utilization (%)" };
@@ -59,6 +70,10 @@ export function buildTabularPdf(preview: ReportPreview, context: TabularPdfConte
     `Generated (IST): ${timestamp(preview.generatedAt)}`,
   ];
   const notice = preview.error?.message || preview.notice || "";
+  if(preview.source==="Volvo exports") {
+    meta[0]="OEM: Volvo CE | Machines: "+preview.rows.length+" | Source: Volvo exports";
+    meta[1]="Fuel: "+preview.rows[0]?.["Fuel period"]+" | Engine modes: "+preview.rows[0]?.["Mode period"];
+  }
   const noticeLines = notice ? wrap(notice, width - margin * 2, 8) : [];
   const tableTop = 110 + noticeLines.length * 11 + (noticeLines.length ? 10 : 0);
   const bodyBottom = height - 42;
@@ -96,7 +111,9 @@ export function buildTabularPdf(preview: ReportPreview, context: TabularPdfConte
       y += rowHeight; offset += count;
     }
   });
-  pages.forEach((page, index) => page.push(text(margin, height - 25, `CMLL FMS | ${oem} | Page ${index + 1} of ${pages.length}`, false, 8)));
+  return pages;
+}
+function encodePages(pages:string[][],width:number,height:number) {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${5 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"];
   pages.forEach((page, i) => {
     const stream = page.join("\n");

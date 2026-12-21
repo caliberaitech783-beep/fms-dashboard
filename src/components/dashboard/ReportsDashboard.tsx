@@ -1,4 +1,6 @@
 import { liuGongDailyFilters, previousLiuGongDay } from "../../utils/filterState";
+import { equipmentMasterService } from "../../services/equipmentMasterService";
+import { mergeCeExports } from "../../utils/cePerformance";
 import { ArrowLeft, Clock, Download, FileSpreadsheet, FileText, RefreshCw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../../auth/AuthContext";
@@ -178,7 +180,7 @@ export function ReportsDashboard({
   const titleFor = (id:string, label:string) => group === "EV" && id === "liugong" ? "EV energy & charging" :
     group === "EV" && id === "shift-wise-fuel" ? "Shift-wise EV energy" :
     group === "Payloaders" && id === "utilization" ? "Payloader inventory" :
-    group === "Excavators" && id === "utilization" ? "Excavator overview" : label;
+    group === "Excavators" && id === "utilization" ? filters.company==="Volvo" ? "Volvo CE excavator performance" : "Excavator overview" : label;
   const reportTitle = activeItem && titleFor(activeItem.id,activeItem.name);
   const hasReportData = Boolean(preview?.rows.length && (preview.oem !== "LiuGong" || preview.rows.some(row => Number(row["Intervals"] ?? row["Days reported"]) > 0)));
   const canExportReports = hasPermission(currentUser, "reports:export");
@@ -636,7 +638,13 @@ export function ReportsDashboard({
                 </div>
               )}
               {preview.oem === "LiuGong" && preview.period && <p className="text-sm text-coal-600">{preview.period.shift === "ALL_DAY" ? "Daily totals" : preview.period.shift === "All" ? "All shifts" : preview.period.shift === "custom" ? "Custom period" : "Shift " + preview.period.shift} | {filters.dateFrom} to {filters.dateTo} | {new Set(preview.rows.map(row=>row["Machine S/N"])).size} machines</p>}
-              {!preview.processing && <ReportPreviewTable
+              {preview.ceSections && selectedReport==="Utilization Report" && !previewLoading &&
+                <CeImport key={preview.generatedAt} preview={preview} apply={result=>setPreview(current=>current===preview?result:current)} />}
+              {preview.ceSections ? preview.ceSections.map(section=><section key={section.title}>
+                <h3 className="my-3 font-semibold">{section.title} · {exploredRows.length} rows</h3>
+                <ReportPreviewTable reportType={selectedReport} columns={section.columns} rows={exploredRows}
+                  drilldownColumn={activeExplorerState.drilldownColumn} subDrilldownColumn={activeExplorerState.subDrilldownColumn}/>
+              </section>) : !preview.processing && <ReportPreviewTable
                 reportType={selectedReport}
                 columns={explorerColumns}
                 rows={exploredRows}
@@ -792,6 +800,25 @@ function ReportPreviewTable({
       </table>
     </div>
   );
+}
+
+function CeImport({preview,apply}:{preview:ReportPreview;apply:(p:ReportPreview)=>void}) {
+  const [status,setStatus]=useState("");
+  if(preview.source==="Volvo exports") return <p>Showing file dates instead of the selected shift. Select Generate to return to FMS readings.</p>;
+  return <details className="rounded border p-3">
+    <summary className="cursor-pointer font-semibold">Merge Volvo exports for engine modes and travel</summary>
+    <p className="my-2">Select the original XLSX and fuel CSV together. FMS reads the workbook on the server using Equipment Master import permissions. This preview replaces live values and does not save changes.</p>
+    <input type="file" multiple accept=".xlsx,.csv" aria-label="Volvo operating modes and fuel files" disabled={status==="Reading files…"} onChange={async event=>{
+      const files=Array.from(event.target.files??[]);
+      event.target.value="";
+      const book=files.find(f=>/\.xlsx$/i.test(f.name)), fuel=files.find(f=>/\.csv$/i.test(f.name));
+      if(files.length!==2 || !book || !fuel || files.some(f=>f.size>2000000)) return setStatus("Choose one XLSX and one CSV up to 2 MB each.");
+      setStatus("Reading files…");
+      try { apply(mergeCeExports(preview,await equipmentMasterService.previewWorkbook(book),await fuel.text(),book.name,fuel.name)); }
+      catch(error) { setStatus((error as Error).message); }
+    }}/>
+    <span role="status">{status}</span>
+  </details>;
 }
 
 function formatDuration(milliseconds: number): string {

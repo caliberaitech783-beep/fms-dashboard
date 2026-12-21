@@ -4,6 +4,7 @@ import { loadMaster } from "./dataAccess";
 import { siteFor } from "./equipmentRosterService";
 import { fetchLiuGongReport } from "./liugongService";
 import { loadCeFleet } from "./volvoCeService";
+import { cePerformance } from "../utils/cePerformance";
 
 export function equipmentView(f: DashboardFilters) {
   return !!f.fleetGroup && f.fleetGroup !== "All" && f.fleetGroup !== "Trucks";
@@ -29,12 +30,20 @@ export async function categoryReport(reportType: ReportType, f: DashboardFilters
   if (f.fleetGroup === "EV" || f.company === "LiuGong") return fetchLiuGongReport(reportType, {...f,company:"LiuGong"});
   const onlyVolvo = f.company === "Volvo";
   const [ce, lg] = await Promise.all([
-    loadCeFleet(f).catch(() => null),
+    loadCeFleet(f,onlyVolvo && reportType==="Utilization Report").catch(() => null),
     onlyVolvo ? null : fetchLiuGongReport(reportType, {...f, company:"LiuGong"}),
   ]);
   const rows: ReportPreview["rows"] = [];
   const identity = ["Door no","Machine S/N","OEM","Model","Site"];
   const split = reportType === "Shift-wise Fuel Report";
+  if (onlyVolvo && ce && (split || reportType === "Utilization Report")) {
+    const result=cePerformance(ce.rows.filter(r=>matches(f,r.site,r.model)),split);
+    if(ce.unavailable) {
+      result.notice="Volvo CE is unavailable. Only the Equipment Master export list is shown.";
+      for(const row of result.rows) row.Feed="Unavailable";
+    }
+    return result;
+  }
   const columns = [...identity, ...(split ? ["Date","Shift"] : []), "Engine hours","Idle hours","Fuel (L)","Avg fuel (L/h)","Idling (%)",
     ...(onlyVolvo ? ["Lifetime hours","Lifetime idle (h)","Lifetime fuel (L)","Fuel level (%)","Last reading"] : [])];
   for (const r of ce?.rows ?? []) {

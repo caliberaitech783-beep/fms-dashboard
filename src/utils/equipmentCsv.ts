@@ -19,7 +19,7 @@ export function equipmentCsv(rows: EquipmentRecord[]) {
   return "\uFEFF" + [equipmentColumns.map(([, label]) => cell(label)).join(","),
     ...rows.map(row => equipmentColumns.map(([key]) => cell(row[key] || "")).join(","))].join("\r\n");
 }
-export function parseEquipmentCsv(text: string): EquipmentRecord[] {
+export function csvRecords(text: string) {
   const records: string[][] = []; let row: string[] = []; let field = ""; let quoted = false;
   text = text.replace(/^\uFEFF/, "");
   for (let i = 0; i < text.length; i++) {
@@ -34,6 +34,10 @@ export function parseEquipmentCsv(text: string): EquipmentRecord[] {
   }
   if (quoted) throw new Error("The CSV contains an unclosed quoted field.");
   if (field || row.length) { row.push(field.replace(/\r$/, "")); records.push(row); }
+  return records;
+}
+export function parseEquipmentCsv(text: string): EquipmentRecord[] {
+  const records = csvRecords(text);
   const headers = (records.shift() || []).map(value => value.trim().toLowerCase());
   const positions = equipmentColumns.map(([key, label]) => {
     const index = headers.indexOf(label.toLowerCase()); return index >= 0 ? index : headers.indexOf(key.toLowerCase());
