@@ -1,10 +1,8 @@
-// Read-only check of the ten machines in the Gauri Pauni export, in workbook order.
+// Read-only check in subscribed equipment order.
 // Keep identifiers and raw readings out of the workflow log.
 const {getFleetPage}=require("../src/lib/volvoCe/client");
 const {synchronize}=require("../src/lib/volvoCe/sync");
-const pins=["VCEC480DE00286415","VCEC480DA00286331","VCEC480DL00286427","VCEC480DV00286411",
-  "VCEC480DC00286424","VCEC480DE00276810","VCEC480DJ00286406","VCEC480DJ00286423",
-  "VCEC480DC00286410","VCEC480DT00276812"];
+const machines=require("../src/lib/volvoCe/excavators.json");
 
 async function verify(equipment) {
   let fleet;
@@ -18,12 +16,13 @@ async function verify(equipment) {
     }
     return result;
   });
-  const coverage=pins.map(pin=>{
+  const coverage=machines.map(({pin,alias})=>{
     const chassis="EC480"+pin.slice(-6);
-    const machine=fleet.find(m=>m.pin===pin || m.chassis===chassis || m.pin===chassis);
-    const entry=equipment.find(m=>m.serialNumber?.trim().toUpperCase()===pin);
+    const machine=fleet.find(m=>m.pin===pin || (alias && m.pin===alias) || m.pin===chassis);
+    const entry=equipment.find(m=>[pin,alias].filter(Boolean).includes(m.serialNumber?.trim().toUpperCase()));
     return [!entry?"missing":entry.subscription==="Not subscribed"?"excluded":"listed",
-      ...(!machine?["absent"]:["hours","idle","litres"].map(k=>{
+      !machine?"absent":machine.pin===pin?"exact":machine.pin===alias?"alias":"chassis",
+      ...(!machine?[]:["hours","idle","litres"].map(k=>{
         const [stamp,value]=machine.meters[k];
         if(value==null) return "missing";
         return Number.isFinite(Date.parse(stamp)) ? Math.floor((Date.now()-Date.parse(stamp))/60000) : "undated";
