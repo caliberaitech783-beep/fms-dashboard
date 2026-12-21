@@ -21,6 +21,9 @@ async function main() {
     throw error;
   });
   const equipment = await listEquipment();
+  await require("./verify-ce-excavators").verify(equipment).catch(error=>{
+    console.warn("CE export check unavailable",error.message.match(/HTTP \d{3}/)?.[0] || "check settings or response");
+  });
   const roster = require("../src/lib/liugong/roster").subscribedFleet(equipment);
   const electric = roster.filter(row=>row.electric);
   const evSites = electric.reduce((counts,row)=>{
