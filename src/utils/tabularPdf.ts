@@ -39,7 +39,7 @@ function wrap(value: string, width: number, size: number): string[] {
 export function buildTabularPdf(preview: ReportPreview, context: TabularPdfContext = {}) {
   const pages = preview.ceSections?.flatMap(section=>tablePages({...preview,columns:section.columns,
     displayTitle:(preview.displayTitle || "Volvo CE")+" | "+section.title},context)) ?? tablePages(preview,context);
-  const wide = !!preview.ceSections || preview.columns.length > 10;
+  const wide = preview.reportType === "CASE Analytics" || !!preview.ceSections || preview.columns.length > 10;
   const width = wide ? 1191 : 842, height = wide ? 842 : 595;
   const oem = preview.oem || context.company || "All OEMs";
   const margin=30;
@@ -48,11 +48,11 @@ export function buildTabularPdf(preview: ReportPreview, context: TabularPdfConte
 }
 
 function tablePages(preview:ReportPreview,context:TabularPdfContext) {
-  const wide = !!preview.ceSections || preview.columns.length > 10;
+  const wide = preview.reportType === "CASE Analytics" || !!preview.ceSections || preview.columns.length > 10;
   const width = wide ? 1191 : 842, height = wide ? 842 : 595, margin = 30;
   const fontSize = 9, lineHeight = 12;
   const columns = preview.columns.length ? preview.columns : ["Status"];
-  const weights = columns.map(column => /PIN 17|Chassis ID|machine|serial|registration|vehicleNumber|last sync/i.test(column) ? 2 : /site|model|driver/i.test(column) ? 1.4 : 1);
+  const weights = columns.map(column => preview.reportType === "CASE Analytics" ? (/coordinates|Issue|VIN/.test(column) ? 2.5 : /Date|Site|Utilization|Check/.test(column) ? 1.45 : 1) : /PIN 17|Chassis ID|machine|serial|registration|vehicleNumber|last sync/i.test(column) ? 2 : /site|model|driver/i.test(column) ? 1.4 : 1);
   const weight = weights.reduce((a, b) => a + b, 0);
   const widths = weights.map(w => (width - margin * 2) * w / weight);
   const caseLabels: Record<string, string> = { "Total Fuel": "Total fuel (L)", "Average fuel per hour": "Avg fuel (L/h)", Working: "Working (h)", Idle: "Idle (h)", Utilization: "Utilization (%)" };

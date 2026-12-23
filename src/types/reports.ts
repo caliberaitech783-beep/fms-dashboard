@@ -15,6 +15,7 @@ export type ReportType =
   | "Site-wise Asset / Vehicle Count Report"
   | "Driverwise Standstill Tracking"
   | "Eicher Report"
+  | "CASE Analytics"
   | "CASE Report"
   | "LiuGong Report"
   | "WhatsApp PDF Delivery Log";
@@ -36,6 +37,7 @@ export const reportTypes: ReportType[] = [
   "Site-wise Asset / Vehicle Count Report",
   "Driverwise Standstill Tracking",
   "Eicher Report",
+  "CASE Analytics",
   "CASE Report",
   "LiuGong Report",
   "WhatsApp PDF Delivery Log",

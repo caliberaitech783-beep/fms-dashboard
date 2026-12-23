@@ -239,6 +239,16 @@ export const reportCategories: ReportCategory[] = [
       },
       {
         ...exportableReport,
+        id: "case-analytics",
+        name: "CASE Analytics",
+        description: "12 daily and monthly reports with CNH Excel import, API collection and filtered exports.",
+        route: "/reports/oem/case-analytics",
+        reportType: "CASE Analytics",
+        categoryId: "oem",
+        supportsGenerate:false, supportsExcel:false, supportsPdf:false,
+      },
+      {
+        ...exportableReport,
         id: "case",
         name: "CASE Report",
         description: "CASE live fuel, working, idle and utilization report using the secured OEM integration.",

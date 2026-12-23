@@ -51,6 +51,8 @@ app.timer("caseMetricsCollector", {
       if (equipment.equipment.length) await jobs.save("case-equipment", await withSnapshots(equipment));
       const local = now+5.5*HOUR;
       const midnight = Math.floor(local/(24*HOUR))*24*HOUR-5.5*HOUR;
+      // Finalize the preceding IST day after midnight, including the last collection interval.
+      await jobs.caseReport(validateDateRange(midnight-24*HOUR,midnight-1000)).catch(()=>context.warn("CASE prior day pending retry"));
       const shift = Math.floor((local-5*HOUR)/(8*HOUR))*8*HOUR-0.5*HOUR;
       for(const [start,end] of [[midnight,midnight+24*HOUR-1000],[shift,shift+8*HOUR]]) {
         await jobs.enqueue("CASE",validateDateRange(start,end)).catch(()=>context.warn("CASE period pending retry"));
