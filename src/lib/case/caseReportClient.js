@@ -359,17 +359,20 @@ function rounded(value) {
   return Number.isFinite(value) ? Number(value.toFixed(6)) : null;
 }
 
+function meterDelta(records) {
+  const values = numericValues(records, "Hour");
+  return values.length < 2 ? null : rounded(Math.max(...values) - Math.min(...values));
+}
+
 function aggregateCaseMetrics({ operatingRecords, fuelRecords, idleRecords }) {
-  const operatingValues = numericValues(operatingRecords, "Hour");
+
   const fuelValues = numericValues(fuelRecords, "FuelConsumed");
   const idleValues = numericValues(idleRecords, "Hour");
   const fuelUnits = new Set(fuelRecords
     .map((record) => String(record?.FuelUnits || "").trim().toLowerCase())
     .filter(Boolean));
 
-  const operatingHours = operatingValues.length >= 2
-    ? Math.max(...operatingValues) - Math.min(...operatingValues)
-    : null;
+  const operatingHours = meterDelta(operatingRecords);
   const totalFuel = fuelValues.length && [...fuelUnits].every((unit) => ["litre", "liter", "litres", "liters"].includes(unit))
     ? fuelValues.reduce((sum, value) => sum + Math.max(0, value), 0)
     : null;
@@ -437,6 +440,7 @@ async function fetchCaseReport(options = {}) {
         issues: metrics.map((res,i)=>res.status==="rejected"
           ? ["hours","fuel","idle"][i] + " " + (res.reason?.upstreamStatus || res.reason?.kind || "unavailable") : null).filter(Boolean),
       } : {}),
+      operatingHours: meterDelta(operatingRecords),
       machine: vin,
       model: String(item.model || "").trim() || null,
       ...aggregateCaseMetrics({ operatingRecords, fuelRecords, idleRecords }),
