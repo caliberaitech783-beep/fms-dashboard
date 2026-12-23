@@ -3,7 +3,7 @@ import {
   FileSpreadsheet,
   FileText,
   Upload,
-  Settings2,
+
   TriangleAlert,
   ChartNoAxesCombined,
   ArrowLeft,
@@ -49,12 +49,8 @@ export default function Analytics({
   const [range, setRange] = useState([from, to]);
   const [site, setSite] = useState(""),
     [vin, setVin] = useState("");
-  const [idx, setIdx] = useState(0),
-    [price, setPrice] = useState(""),
-    [idle, setIdle] = useState("15"),
-    [rate, setRate] = useState("18");
-  const [message, setMessage] = useState(""),
-    [settings, setSettings] = useState(false);
+  const [idx, setIdx] = useState(0);
+  const [message, setMessage] = useState("");
   const [sort, setSort] = useState({ name: "", desc: false });
   const [source, setSource] = useState(initial.length ? "Portal" : "API");
   const isPortal = source === "Portal";
@@ -80,11 +76,9 @@ export default function Analytics({
         data,
         machines,
         invalid ? [] : days,
-        price && +price > 0 ? +price : null,
-        idle ? +idle : 15,
-        rate ? +rate : 18,
+
       ),
-    [data, machines, invalid, days, price, idle, rate],
+    [data, machines, invalid, days],
   );
   const rows = tables[idx].slice();
   const columns = Object.keys(rows[0] || {});
@@ -109,19 +103,9 @@ export default function Analytics({
     " of " +
     countDays +
     " machine-days with readings. Missing values excluded. " +
-    (idx === 2
-      ? "Diesel " +
-        (price && +price > 0 ? "INR " + price + "/L" : "price unset") +
-        ". Idle includes long idle."
-      : idx === 10
-        ? "Idle above " +
-          (idle || 15) +
-          "%, fuel above " +
-          (rate || 18) +
-          " L/h, meter variance over 1 h."
-        : idx === 5
-          ? "Ranked by overall L/h, lowest first. Compare similar workloads."
-          : "Rates use corresponding hours. Working share includes travel.");
+    (idx === 3
+      ? "Ranked by overall L/h, lowest first. Compare similar workloads."
+      : "Rates use corresponding hours.");
   const acceptFiles = async (files: File[]) => {
     try {
       if (files.some((f) => f.size > 5000000))
@@ -197,7 +181,7 @@ export default function Analytics({
           : x.t.hours;
   const max = Math.max(1, ...lines.map((x) => value(x) ?? 0));
   const gaps = machines.filter((m) => !all.some((r) => r.vin === m.vin));
-  const detailed = [4, 6, 7, 9].includes(idx);
+
   return (
     <div className="ca">
       <div className="ca-top">
@@ -230,12 +214,7 @@ export default function Analytics({
               }}
             />
           </label>
-          <button
-            aria-label="Report settings"
-            onClick={() => setSettings(!settings)}
-          >
-            <Settings2 size={16} /> Settings
-          </button>
+
         </div>
       </div>
       <div className="ca-filters">
@@ -290,34 +269,7 @@ export default function Analytics({
           </select>
         </label>
       </div>
-      {settings && (
-        <div className="ca-filters">
-          {[
-            ["Diesel INR/L", price, setPrice],
-            ["Idle alert %", idle, setIdle],
-            ["Fuel alert L/h", rate, setRate],
-          ].map(([label, v, change]) => (
-            <label key={String(label)}>
-              {String(label)}
-              <input
-                type="number"
-                step="any"
-                min="0"
-                placeholder="Enter rate"
-                value={String(v)}
-                onChange={(e) =>
-                  (change as (v: string) => void)(
-                    +e.target.value >= 0 ? e.target.value : "",
-                  )
-                }
-              />
-            </label>
-          ))}
-          <p>
-            Editable review thresholds. Idle cost includes necessary idling.
-          </p>
-        </div>
-      )}
+
       <p role="status">
         {isPortal
           ? "Select Utilization and Consumption together. Imports stay in this view until you leave."
@@ -344,8 +296,8 @@ export default function Analytics({
                 fmt(t.util) + (t.util == null ? "" : "%"),
                 fmt(t.work) + " working h",
               ],
-              ["Overall L/h", fmt(t.rate), fmt(t.workRate) + " working L/h"],
-              ["Idle fuel", fmt(t.lost), fmt(t.idleTotal) + " idle h"],
+              ["Overall L/h", fmt(t.rate), t.workRate == null ? "per operating hour" : fmt(t.workRate) + " working L/h"],
+              t.lost == null ? ["Idle hours", fmt(t.idleTotal), "including long idle"] : ["Idle fuel", fmt(t.lost), fmt(t.idleTotal) + " idle h"],
             ].map(([name, v, h]) => (
               <div key={name}>
                 <span>{name}</span>
@@ -358,14 +310,7 @@ export default function Analytics({
             <div className="ca-alert">
               <TriangleAlert size={16} /> No readings in this selection for{" "}
               {gaps.map((m) => short(m.name)).join(", ")}.{" "}
-              <button
-                onClick={() => {
-                  setIdx(10);
-                  setSort({ name: "", desc: false });
-                }}
-              >
-                Review gaps
-              </button>
+
             </div>
           )}
           {lines.length > 0 && (
@@ -417,7 +362,7 @@ export default function Analytics({
           )}
           <div className="ca-grid">
             <nav aria-label="CASE reports">
-              <b>12 REPORTS</b>
+              <b>{titles.length} REPORTS</b>
               {titles.map((name, i) => (
                 <button
                   key={i}
@@ -441,13 +386,13 @@ export default function Analytics({
                 {canExport && (
                   <div className="ca-tools">
                     <button
-                      disabled={!rows.length || (!isPortal && detailed)}
+                      disabled={!rows.length}
                       onClick={() => save("PDF")}
                     >
                       <FileText size={16} /> PDF
                     </button>
                     <button
-                      disabled={!rows.length || (!isPortal && detailed)}
+                      disabled={!rows.length}
                       onClick={() => save("Excel")}
                     >
                       <FileSpreadsheet size={16} /> Excel
@@ -456,25 +401,8 @@ export default function Analytics({
                 )}
               </div>
               <p>{note}</p>
-              {!isPortal && (
-                <p>
-                  Import the Excel pair for workload, separate idle fuel,
-                  travel, meters and GPS.
-                </p>
-              )}
-              {idx === 2 && (
-                <p>Enter diesel price in Settings to calculate idle cost.</p>
-              )}
-              {!isPortal && detailed ? (
-                <p className="ca-alert">
-                  This report needs the portal Excel pair.
-                </p>
-              ) : !rows.length ? (
-                <p>
-                  {idx === 10 && all.length
-                    ? "No exceptions at these thresholds."
-                    : "No records in this selection."}
-                </p>
+              {!rows.length ? (
+                <p>No records in this selection.</p>
               ) : (
                 <div className="ca-table">
                   <table>
