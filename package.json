@@ -10,7 +10,7 @@
     "validate:pwa": "node scripts/validate-pwa-assets.mjs",
     "seed:users": "node scripts/seed-users.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "test:reports": "node --experimental-strip-types --test test/caseTelemetry.test.ts test/shiftResolver.test.ts test/reportCategories.test.ts test/fleetFilterState.test.ts test/volvoDriverReportQuery.test.ts test/driverwisePdf.test.ts test/eicherReport.test.ts test/modelEfficiency.test.ts test/dashboardPeriods.test.ts test/tabularPdf.test.ts",
+    "test:reports": "node --experimental-strip-types --test test/caseAnalytics.test.ts test/caseTelemetry.test.ts test/shiftResolver.test.ts test/reportCategories.test.ts test/fleetFilterState.test.ts test/volvoDriverReportQuery.test.ts test/driverwisePdf.test.ts test/eicherReport.test.ts test/modelEfficiency.test.ts test/dashboardPeriods.test.ts test/tabularPdf.test.ts",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build"
   },
@@ -18,6 +18,8 @@
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-autostart": "^2.5.0",
     "@tauri-apps/plugin-notification": "^2.3.0",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

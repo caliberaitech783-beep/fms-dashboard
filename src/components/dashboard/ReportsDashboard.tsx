@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { liuGongDailyFilters, previousLiuGongDay } from "../../utils/filterState";
 import { equipmentMasterService } from "../../services/equipmentMasterService";
 import { mergeCeExports } from "../../utils/cePerformance";
@@ -44,6 +45,8 @@ import {
 } from "./DriverStandstillReportPreview";
 import { ReportDrilldownRows } from "./ReportDrilldownRows";
 import { ReportExplorerControls } from "./ReportExplorerControls";
+
+const CasePage=lazy(()=>import("../../caseAnalytics/CasePage"));
 
 interface ReportsDashboardProps {
   onFiltersChange?: (filters: DashboardFilters) => void;
@@ -161,10 +164,10 @@ export function ReportsDashboard({
   const activeReport = visibleCategoryViews
     .flatMap((entry) => entry.reports)
     .find((report) => report.item.route === activeItem?.route);
-  const canPreview = Boolean(activeItem && activeReport);
+  const canPreview = Boolean(activeItem && activeReport && activeItem.id !== "case-analytics");
   const selectedReport = activeItem?.reportType ?? "Daily Fuel Consumption Report";
   const group = filters.fleetGroup ?? "All";
-  const oem = selectedReport === "LiuGong Report" ? "LiuGong" : selectedReport === "CASE Report" ? "Case" : selectedReport === "Eicher Report" ? "Eicher" : null;
+  const oem = selectedReport === "LiuGong Report" ? "LiuGong" : (selectedReport === "CASE Report" || selectedReport === "CASE Analytics") ? "Case" : selectedReport === "Eicher Report" ? "Eicher" : null;
   const incompatible = oem && group !== "All" && (oem === "Case" ? group !== "Other equipment" :
     oem === "Eicher" ? group !== "Trucks" : group === "Other equipment" || group === "Payloaders");
   const needsOem = Boolean(oem && (filters.company !== oem || incompatible));
@@ -174,7 +177,7 @@ export function ReportsDashboard({
   }, [needsOem, oem, incompatible, filters, onFiltersChange]);
   const shortcuts = group === "EV" ? ["liugong","shift-wise-fuel"] :
     group === "Excavators" ? ["utilization","shift-wise-fuel","running-time","idle-time"] :
-    group === "Payloaders" ? ["utilization"] : group === "Other equipment" ? ["case","shift-wise-fuel"] :
+    group === "Payloaders" ? ["utilization"] : group === "Other equipment" ? ["case-analytics","case","shift-wise-fuel"] :
     filters.company === "Eicher" ? ["eicher","shift-wise-fuel","tracker-health"] :
     ["driver-standstill","fuel-summary","shift-wise-fuel","vehicle-efficiency",...(filters.company === "LiuGong" ? ["liugong"] : [])];
   const titleFor = (id:string, label:string) => group === "EV" && id === "liugong" ? "EV energy & charging" :
@@ -530,6 +533,8 @@ export function ReportsDashboard({
         onDownload={handleCardDownload}
       />
     );
+  } else if (activeReport && activeItem?.id==="case-analytics") {
+    pageContent=<Suspense fallback={<p>Loading CASE Analytics…</p>}><CasePage filters={filters} refreshKey={refreshKey} canExport={canExportReports} back={()=>navigate("/reports/oem")}/></Suspense>;
   } else if (activeCategory && activeCategoryView && activeItem && activeReport) {
     const isWaiting = previewLoading || activeReport.status === "queued" || activeReport.status === "processing";
     pageContent = (

@@ -146,7 +146,7 @@ test("combines equipment and all three live CASE metric responses", async () => 
   for (const row of payload.rows) {
     assert.equal(requested.filter(r=>r.url.includes("/"+row.machine+"/")).length,3);
     assert.deepEqual(row, {
-      machine: row.machine, model: '865C', totalFuel: 20, averageFuelPerHour: 2.857143,
+      machine: row.machine, model: '865C', operatingHours: 10, totalFuel: 20, averageFuelPerHour: 2.857143,
       workingHours: 7, idleHours: 3, utilization: 70,
     });
   }

@@ -38,6 +38,7 @@ export interface CaseEquipmentMetricRow {
   machine: string;
   issues?: string[];
   model: string | null;
+  operatingHours?: number | null;
   totalFuel: number | null;
   averageFuelPerHour: number | null;
   workingHours: number | null;
@@ -198,6 +199,7 @@ function normalizeReportPayload(value: unknown): CaseEquipmentReportSnapshot | n
       machine,
       issues: Array.isArray(row.issues) ? row.issues.map(String) : [],
       model: textValue(row.model),
+      operatingHours: numberValue(row.operatingHours),
       totalFuel: numberValue(row.totalFuel),
       averageFuelPerHour: numberValue(row.averageFuelPerHour),
       workingHours: numberValue(row.workingHours),
