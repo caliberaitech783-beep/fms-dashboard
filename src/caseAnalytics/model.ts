@@ -49,16 +49,9 @@ export type Row = Record<string, string | Value>;
 export const titles = [
   "Daily equipment performance",
   "Fuel consumption",
-  "Idle losses",
   "Equipment utilization",
-  "Workload analysis",
   "Efficiency ranking",
-  "Hour meter reconciliation",
-  "Travel analysis",
   "Site performance",
-  "GPS locations",
-  "Exceptions",
-  "Monthly management MIS",
 ];
 export const key = (r: Reading) => r.vin + "|" + r.date;
 export function dates(from: string, to: string) {
@@ -115,9 +108,6 @@ export function reports(
   input: Reading[],
   fleet: Machine[],
   days: string[],
-  price: Value,
-  idleLimit: number,
-  rateLimit: number,
 ) {
   const lookup = new Map(input.map((r) => [key(r), r]));
   const valid = (r: Reading) =>
@@ -141,51 +131,10 @@ export function reports(
     for (const date of days) {
       const r = lookup.get(m.vin + "|" + date);
       const id = { Machine: m.name, Site: m.site, Date: date };
-      const flag = (Issue: string) =>
-        tables[10].push({ ...id, VIN: m.vin, Issue });
-      if (!r || !valid(r)) {
-        flag(r?.issue || "No readings");
-        continue;
-      }
+      if (!r || !valid(r)) continue;
       rs.push(r);
       all.push(r);
-      const t = stats([r]);
       tables[0].push({ ...id, ...summary([r]), Source: r.source });
-      if (r.issue) flag(r.issue);
-      if (r.fuel == null || r.hours == null || r.work == null || r.idle == null)
-        flag("Incomplete metrics");
-      if (t.idleShare != null && t.idleShare > idleLimit)
-        flag("Idle " + t.idleShare + "% exceeds " + idleLimit + "%");
-      if (t.rate != null && t.rate > rateLimit)
-        flag(t.rate + " L/h exceeds " + rateLimit + " L/h");
-      if (r.source === "Portal") {
-        const delta =
-          r.end != null && r.start != null ? round(r.end - r.start) : null;
-        const diff =
-          delta != null && r.hours != null ? round(delta - r.hours) : null;
-        const check =
-          diff == null
-            ? "Incomplete meter data"
-            : Math.abs(diff) > 1 || Number(delta) < 0
-              ? "Check meter"
-              : "OK";
-        tables[6].push({
-          ...id,
-          "Open h": r.start ?? null,
-          "Close h": r.end ?? null,
-          "Delta h": delta,
-          "Operating h": r.hours,
-          "Variance h": diff,
-          Check: check,
-        });
-        if (check !== "OK") flag(check);
-        tables[9].push({
-          ...id,
-          VIN: m.vin,
-          "Start coordinates": r.gps1 || null,
-          "End coordinates": r.gps2 || null,
-        });
-      }
     }
     if (!rs.length) continue;
     const t = stats(rs),
@@ -203,37 +152,13 @@ export function reports(
     });
     tables[2].push({
       ...id,
-      "Idle incl. long h": t.idleTotal,
-      "Long idle h": t.long,
-      "Idle %": t.idleShare,
-      "Idle incl. long L": t.lost,
-      "Idle cost INR":
-        price != null && t.lost != null ? round(price * t.lost) : null,
-    });
-    tables[3].push({
-      ...id,
       "Operating h": t.hours,
       "Working h": t.work,
       "Idle h": t.idleTotal,
       "Working %": t.util,
       "Idle %": t.idleShare,
     });
-    for (const [mode, h, l] of [
-      ["Work", "regular", "regularFuel"],
-      ["High", "high", "highFuel"],
-      ["Light", "light", "lightFuel"],
-      ["Travel", "travel", "travelFuel"],
-    ] as const) {
-      tables[4].push({
-        ...id,
-        Mode: mode,
-        Hours: s(h),
-        Litres: s(l),
-        "L/h": ratio(s(l), s(h)),
-        "Share of working %": ratio(s(h), t.work, 100),
-      });
-    }
-    tables[5].push({
+    tables[3].push({
       Rank: null,
       ...id,
       "Overall L/h": t.rate,
@@ -241,15 +166,8 @@ export function reports(
       "Utilization %": t.util,
       "High load h": s("high"),
     });
-    tables[7].push({
-      ...id,
-      "Travel h": s("travel"),
-      "Travel L": s("travelFuel"),
-      "Travel L/h": ratio(s("travelFuel"), s("travel")),
-      "Travel % of working": ratio(s("travel"), t.work, 100),
-    });
   }
-  tables[5]
+  tables[3]
     .sort(
       (a, b) =>
         Number(a["Overall L/h"] ?? Infinity) -
@@ -260,25 +178,23 @@ export function reports(
     });
   for (const site of new Set(fleet.map((m) => m.site))) {
     const rs = all.filter((r) => named.get(r.vin)?.site === site);
-    tables[8].push({
+    tables[4].push({
       Site: site,
       "Reporting machines": new Set(rs.map((r) => r.vin)).size,
       "Machine-days": rs.length,
       ...summary(rs),
     });
   }
-  for (const month of new Set(days.map((d) => d.slice(0, 7)))) {
-    for (const m of fleet) {
-      const rs = all.filter((r) => r.vin === m.vin && r.date.startsWith(month));
-      tables[11].push({
-        Month: month,
-        Machine: m.name,
-        Site: m.site,
-        Days: rs.length,
-        ...summary(rs),
-        "Idle fuel L": stats(rs).lost,
-      });
-    }
+  // Apply the same visible columns to the table and both export formats.
+  // A measured zero must keep the column visible.
+  for (const index of [1, 3]) {
+    const rows = tables[index];
+    const columns = Object.keys(rows[0] ?? {}).filter(column =>
+      rows.some(row => row[column] != null && row[column] !== ""),
+    );
+    tables[index] = rows.map(row =>
+      Object.fromEntries(columns.map(column => [column, row[column]])),
+    );
   }
   return {
     tables,

@@ -30,15 +30,13 @@ const row: Reading = {
   end: 130,
 };
 test("reports retain missing machines, actual zeros and unique machine-days", () => {
-  const x = reports([row, row], fleet, [date], 90, 15, 18);
-  assert.equal(x.tables.length, 12);
+  const x = reports([row, row], fleet, [date]);
+  assert.equal(x.tables.length, 5);
   assert.equal(x.count, 1);
   assert.equal(x.total.idleTotal, 3);
-  assert.equal(x.tables[2][0]["Idle cost INR"], 900);
-  assert.equal(x.tables[6][0].Check, "OK");
-  assert.equal(x.tables[10].filter((r) => r.Issue === "No readings").length, 1);
-  assert.equal(x.tables[11][1]["Fuel L"], null);
-  assert.equal(x.tables[8][0]["Fuel L"], 100);
+  assert.equal(x.tables[2][0]["Idle %"], 30);
+  assert.equal(x.tables[4][0]["Fuel L"], 100);
+  assert.equal(x.tables[1][0]["Working L"], 90);
   assert.equal(stats([{ ...row, fuel: 0 }]).rate, 0);
   assert.equal(stats([{ ...row, hours: 0 }]).rate, null);
 });
@@ -85,9 +83,20 @@ test("CASE Analytics limits all views to connected door numbers in the selected 
   const selected = analyticsFleet(full);
   assert.deepEqual(selected.map(m=>m.name),["G22","G23","G26","G32","G33"]);
   assert.equal(analyticsFleet(full.slice(0,6)).length,1);
-  const result = reports(full.map(m => ({...row,vin:m.vin})), selected, [date], null,15,18);
+  const result = reports(full.map(m => ({...row,vin:m.vin})), selected, [date]);
   assert.equal(result.total.fuel,500);
   for (const table of result.tables)
     for (const entry of table)
       if (entry.Machine) assert.ok(selected.some(m=>m.name===entry.Machine));
+});
+
+test("fuel and efficiency exports remove empty columns and retain measured zero", () => {
+  const api: Reading = {vin:"A",date,source:"API",hours:10,work:9,idle:1,fuel:100};
+  const {tables} = reports([api], fleet, [date]);
+  assert.deepEqual(Object.keys(tables[1][0]), ["Machine","Site","Days","Total L","Overall L/h"]);
+  assert.deepEqual(Object.keys(tables[3][0]), ["Rank","Machine","Site","Days","Overall L/h","Utilization %"]);
+  const mixed = reports([row, {...row, vin:"B", high:0, travelFuel:0}], fleet, [date]);
+  assert.equal(mixed.tables[1][1]["Travel L"], 0);
+  assert.equal(mixed.tables[3][1]["High load h"], 0);
+  assert.ok("High load h" in mixed.tables[3][0]);
 });
