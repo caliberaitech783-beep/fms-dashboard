@@ -56,6 +56,10 @@ export const dashboardService = {
       const messages = new Set(parts.map(part => part.notice).filter(Boolean));
       if (waiting.length) messages.add(`Partial totals · Updating ${waiting.join(", ")}…`);
       const overview = buildOverview(filters, parts.flatMap(part => part.vehicles), parts.flatMap(part => part.records), [...messages].join(" "));
+      if (filters.company === "Volvo" && parts[0].liveReady && parts[0].vehicles.length) {
+        const online = parts[0].vehicles.filter(v => v.status === "running" || v.status === "idle" || v.status === "stopped");
+        overview.kpis[0].subLabel = formatNumber(online.length) + " connected";
+      }
       if (filters.company === "Eicher") overview.eicherLiveLocations = buildEicherLiveLocations(eicherLive,parts.flatMap(part=>part.vehicles));
       if (parts.some(part => !part.liveReady && part.records.length)) {
         const running = overview.kpis.find(kpi => kpi.label === "Running Vehicles");
