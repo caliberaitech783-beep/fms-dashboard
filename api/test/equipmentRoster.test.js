@@ -117,3 +117,23 @@ test("December Volvo update preserves master details, corrects two VINs and limi
  assert.throws(()=>planDecember(rows,[...catalog,catalog[2]]),/mismatch/);
  assert.throws(()=>planDecember(rows.map((r,i)=>i===2?{...r,subscription:"Not subscribed"}:r),catalog),/mismatch/);
 });
+
+test("16 Volvo VIN replacements require matched doors and preserve all other master fields",()=>{
+ const {planDecember,remainingCorrections:batch}=require("../src/lib/vehicles/volvoDecemberCorrections");
+ const {guardImport}=require("../src/lib/vehicles/sastiVolvoCorrection");
+ const sites={"site-wcl-majri-ocm":"Majri OC","site-wcl-gauri-pauni":"Gauri Pauni OC (2nd)","site-wcl-dhoptala-ocm":"Dhoptala OC (2nd)"};
+ const rows=batch.map(([door,serialNumber,,site])=>normalizeEquipment({equipment:door+" - plate",serialNumber,location:sites[site],oem:"Volvo",driver:"assigned",subscription:"Auto"}));
+ const catalog=batch.map(([CustomerVehicleName,,VIN])=>({CustomerVehicleName,VIN}));
+ const {changes,roster}=planDecember(rows,catalog,batch);
+ assert.equal(changes.length,16);
+ assert.equal(new Set(roster.map(v=>v.vin)).size,16);
+ for(const {before,after} of changes){
+   assert.throws(()=>guardImport(before),/Outdated/);
+   guardImport(after);
+   assert.deepEqual(after,normalizeEquipment({...before,serialNumber:after.serialNumber}));
+ }
+ assert.equal(planDecember(changes.map(c=>c.after),catalog,batch).changes.length,0);
+ assert.throws(()=>planDecember(rows,catalog.slice(1),batch),/Ambiguous/);
+ assert.throws(()=>planDecember(rows,catalog.map((v,i)=>i?v:{...v,CustomerVehicleName:"V180"}),batch),/Ambiguous/);
+ assert.throws(()=>planDecember([...rows,changes[0].after],catalog,batch),/Conflicting/);
+});

@@ -86,17 +86,22 @@ async function migrate() {
   throw Error("Timed out awaiting saved Sasti report");
 }
 async function reconcileDecemberFleet() {
+  const {corrections, remainingCorrections} = require('../src/lib/vehicles/volvoDecemberCorrections');
+  await reconcileBatch('volvo-fleet-20261224', corrections);
+  await reconcileBatch('volvo-vins-20261224-16', remainingCorrections);
+}
+async function reconcileBatch(marker, batch) {
   const table = await getTable();
-  const marker = 'volvo-fleet-20261224';
   const applied = await lookup(table,marker);
   if (applied?.verified) return;
+  await require('../src/lib/volvo/catalog').refresh();
   const {planDecember} = require('../src/lib/vehicles/volvoDecemberCorrections');
   const catalog = (await require('../src/lib/oem/background').read('volvo-catalog'))?.value;
   const rows = await listEquipment();
-  const {changes} = planDecember(rows,catalog);
+  const {changes} = planDecember(rows,catalog,batch);
   if (!applied) await applyChanges(table,marker,changes);
   const saved = await listEquipment();
-  const check = planDecember(saved,catalog);
+  const check = planDecember(saved,catalog,batch);
   if (check.changes.length || saved.length!==rows.length) throw Error('Master read-back failed');
   await table.updateEntity({partitionKey:'EQUIPMENT',rowKey:marker,verified:true},'Merge');
   console.log(JSON.stringify({volvoCorrections:changes.length,masterCount:saved.length,

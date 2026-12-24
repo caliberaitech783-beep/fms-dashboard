@@ -8,7 +8,8 @@ const corrections = [
   ["V948","YV2XG30G0T8902704","YV2XG30G2T8902704"],
 ];
 function guardImport(row) {
-  const match = [...corrections,...require('./volvoDecemberCorrections').corrections].find(([,old])=>key(row.serialNumber)===key(old));
+  const december = require('./volvoDecemberCorrections');
+  const match = [...corrections,...december.corrections,...december.remainingCorrections].find(([,old])=>key(row.serialNumber)===key(old));
   if (match) throw Object.assign(Error("Outdated VIN for "+match[0]+". Use "+match[2]+" from the Volvo catalogue."),{statusCode:400});
 }
 function plan(rows,catalog) {
