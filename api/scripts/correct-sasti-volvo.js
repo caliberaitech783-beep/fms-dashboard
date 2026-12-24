@@ -8,6 +8,24 @@ async function lookup(table,rowKey) {
   try { return await table.getEntity("EQUIPMENT",rowKey); }
   catch(error) { if (error.statusCode!==404) throw error; }
 }
+async function applyChanges(table,marker,changes) {
+  const audit = {partitionKey:"EQUIPMENT",updatedBy:marker,updatedAt:new Date().toISOString()};
+  const actions = [];
+  for (const {before,after} of changes) {
+    const prior = await lookup(table,before.id);
+    const target = await lookup(table,after.id);
+    if (prior && (prior.deleted || JSON.stringify(JSON.parse(prior.recordJson))!==JSON.stringify(before)))
+      throw Error("Master changed during reconciliation");
+    if (target && !target.deleted) throw Error("VIN already assigned");
+    const old = {...audit,rowKey:before.id,deleted:true,replacedBy:after.id,recordJson:JSON.stringify(before)};
+    const next = {...audit,rowKey:after.id,deleted:false,recordJson:JSON.stringify(after)};
+    actions.push(prior ? ["update",old,"Merge",{etag:prior.etag}] : ["create",old]);
+    actions.push(target ? ["update",next,"Replace",{etag:target.etag}] : ["create",next]);
+  }
+  // Use a non-record tombstone as an atomic one-time migration marker.
+  actions.push(["create",{...audit,rowKey:marker,deleted:true,corrected:changes.length}]);
+  await table.submitTransaction(actions);
+}
 async function migrate() {
   const table = await getTable();
   const marker = "sasti-volvo-20261218";
@@ -43,22 +61,7 @@ async function migrate() {
   const rows = await listEquipment();
   const {changes} = plan(rows,catalog);
   if (applied && changes.length) throw Error("Unexpected change after VIN correction");
-  const audit = {partitionKey:"EQUIPMENT",updatedBy:marker,updatedAt:new Date().toISOString()};
-  const actions = [];
-  for (const {before,after} of changes) {
-    const prior = await lookup(table,before.id);
-    const target = await lookup(table,after.id);
-    if (prior && (prior.deleted || JSON.stringify(JSON.parse(prior.recordJson))!==JSON.stringify(before)))
-      throw Error("Master changed during reconciliation");
-    if (target && !target.deleted) throw Error("VIN already assigned");
-    const old = {...audit,rowKey:before.id,deleted:true,replacedBy:after.id,recordJson:JSON.stringify(before)};
-    const next = {...audit,rowKey:after.id,deleted:false,recordJson:JSON.stringify(after)};
-    actions.push(prior ? ["update",old,"Merge",{etag:prior.etag}] : ["create",old]);
-    actions.push(target ? ["update",next,"Replace",{etag:target.etag}] : ["create",next]);
-  }
-  // Use a non-record tombstone as an atomic one-time migration marker.
-  actions.push(["create",{...audit,rowKey:marker,deleted:true,corrected:changes.length}]);
-  if (!applied) await table.submitTransaction(actions);
+  if (!applied) await applyChanges(table,marker,changes);
   const saved = await listEquipment();
   const check = plan(saved,catalog);
   if (check.changes.length || saved.length!==rows.length) throw Error("Master read-back failed");
@@ -82,4 +85,21 @@ async function migrate() {
   }
   throw Error("Timed out awaiting saved Sasti report");
 }
-module.exports={migrate};
+async function reconcileDecemberFleet() {
+  const table = await getTable();
+  const marker = 'volvo-fleet-20261224';
+  const applied = await lookup(table,marker);
+  if (applied?.verified) return;
+  const {planDecember} = require('../src/lib/vehicles/volvoDecemberCorrections');
+  const catalog = (await require('../src/lib/oem/background').read('volvo-catalog'))?.value;
+  const rows = await listEquipment();
+  const {changes} = planDecember(rows,catalog);
+  if (!applied) await applyChanges(table,marker,changes);
+  const saved = await listEquipment();
+  const check = planDecember(saved,catalog);
+  if (check.changes.length || saved.length!==rows.length) throw Error('Master read-back failed');
+  await table.updateEntity({partitionKey:'EQUIPMENT',rowKey:marker,verified:true},'Merge');
+  console.log(JSON.stringify({volvoCorrections:changes.length,masterCount:saved.length,
+    volvoCount:check.roster.length,sastiCount:check.sastiCount}));
+}
+module.exports={migrate,reconcileDecemberFleet};

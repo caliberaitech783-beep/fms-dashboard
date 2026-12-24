@@ -25,7 +25,7 @@ function selectEquipment(rows, oem, apiVins=[]) {
  return rows.filter(row=>row.subscription !== "Not subscribed" && equipmentOem(row,known.has(key(row.serialNumber)) ? oem : null)===oem);
 }
 function rosterRevision(rows) {
- return createHash('sha256').update('equipment-subscriptions-v3-sasti19:').update(JSON.stringify([...rows].sort((a,b)=>key(a.serialNumber).localeCompare(key(b.serialNumber))))).digest('hex');
+ return createHash('sha256').update('equipment-subscriptions-v4-sasti21:').update(JSON.stringify([...rows].sort((a,b)=>key(a.serialNumber).localeCompare(key(b.serialNumber))))).digest('hex');
 }
 function importedRoster(rows,oem,apiVins=[]) {
  return selectEquipment(rows,oem,apiVins).map(row=>{
@@ -37,10 +37,14 @@ function importedRoster(rows,oem,apiVins=[]) {
 }
 // User-approved Sasti subscriptions; Equipment Master remains authoritative for VIN and site.
 const SASTI_VOLVO_DOORS = new Set(['V957','V604','V947','V502','V605','V948','V590','V500','V952','V956','V949','V946','V503','V950','V501','V603','V606','V945','V944']);
+const additionalSasti = new Map([
+ ['YV2XG30G8V8903746', ['V1049','V1049-03746']],
+ ['YV2XG30G1V8903748', ['V1050','V1050-03748']],
+]);
 function volvoRoster(apiVehicles,rows) {
  const byVin=new Map(apiVehicles.map(v=>[key(v.vin || v.VIN),v]));
  return importedRoster(rows,'Volvo',[...byVin.keys()]).filter(record=>record.siteId === 'site-wcl-sasti-ocm'
-   ? SASTI_VOLVO_DOORS.has(key(record.vehicleNumber))
+   ? SASTI_VOLVO_DOORS.has(key(record.vehicleNumber)) || additionalSasti.get(key(record.vin))?.includes(record.vehicleNumber.trim().toUpperCase())
    : byVin.has(key(record.vin))).map(record=>({
    ...(byVin.get(key(record.vin)) || {}),vin:key(record.vin),VIN:key(record.vin),
    CustomerVehicleName:record.vehicleNumber,customerVehicleName:record.vehicleNumber,
@@ -49,4 +53,4 @@ function volvoRoster(apiVehicles,rows) {
    importedVehicleMaster:{...record,vin:key(record.vin)},
  }));
 }
-module.exports={key,equipmentOem,equipmentSite,selectEquipment,rosterRevision,importedRoster,volvoRoster};
+module.exports={additionalSasti,key,equipmentOem,equipmentSite,selectEquipment,rosterRevision,importedRoster,volvoRoster};
