@@ -1,0 +1,1 @@
+var e={A:{label:`Shift A`,start:`05:00`,end:`13:00`},B:{label:`Shift B`,start:`13:00`,end:`21:00`},C:{label:`Shift C`,start:`21:00`,end:`05:00`}},t=[{value:`A`,label:`Shift A`},{value:`B`,label:`Shift B`},{value:`C`,label:`Shift C`}];export{t as n,e as t};
