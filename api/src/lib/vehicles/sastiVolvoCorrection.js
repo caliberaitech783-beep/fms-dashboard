@@ -1,4 +1,4 @@
-const { key, equipmentSite, equipmentOem, volvoRoster } = require("./equipmentRoster");
+const { additionalSasti, key, equipmentSite, equipmentOem, volvoRoster } = require("./equipmentRoster");
 const { normalizeEquipment } = require("./equipmentMaster");
 const site = "site-wcl-sasti-ocm";
 // Confirmed in the Sasti Volvo subscription export and fleet reconciliation.
@@ -8,7 +8,7 @@ const corrections = [
   ["V948","YV2XG30G0T8902704","YV2XG30G2T8902704"],
 ];
 function guardImport(row) {
-  const match = corrections.find(([,old])=>key(row.serialNumber)===old);
+  const match = [...corrections,...require('./volvoDecemberCorrections').corrections].find(([,old])=>key(row.serialNumber)===key(old));
   if (match) throw Object.assign(Error("Outdated VIN for "+match[0]+". Use "+match[2]+" from the Volvo catalogue."),{statusCode:400});
 }
 function plan(rows,catalog) {
@@ -26,7 +26,7 @@ function plan(rows,catalog) {
     changes.push({before,after});
   }
   const next = rows.map(row=>changes.find(change=>change.before===row)?.after || row);
-  const roster = volvoRoster(catalog,next).filter(v=>v.importedVehicleMaster.siteId===site);
+  const roster = volvoRoster(catalog,next).filter(v=>v.importedVehicleMaster.siteId===site && !additionalSasti.has(v.vin));
   if (roster.length!==19 || new Set(roster.map(v=>v.vin)).size!==19 ||
       new Set(roster.map(v=>key(v.CustomerVehicleName))).size!==19 || roster.some(v=>!v.oemCatalogAvailable))
     throw Error("Expected 19 distinct Sasti Volvo catalogue matches");

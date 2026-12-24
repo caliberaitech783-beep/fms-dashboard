@@ -89,3 +89,31 @@ test("Sasti VIN correction requires an unambiguous catalogue and keeps all maste
  assert.throws(()=>plan([...rows,{...changes[0].after,equipment:"other"}],catalog),/Conflicting/);
  assert.throws(()=>plan(rows,catalog.filter(v=>v.vin!==changes[0].after.serialNumber)),/Ambiguous/);
 });
+
+test("December Volvo update preserves master details, corrects two VINs and limits Sasti additions",()=>{
+ const {planDecember,corrections}=require("../src/lib/vehicles/volvoDecemberCorrections");
+ const {guardImport}=require("../src/lib/vehicles/sastiVolvoCorrection");
+ const rows=[
+  ["V693-98983",corrections[0][1],"Gauri Pauni OC (2nd)"],
+  ["V345 - 2361369",corrections[1][1],"Jayant OC"],
+  ["V1049-03746","YV2XG30G8V8903746L29","Sasti OC"],
+  ["V1050-03748","YV2XG30G1V8903748L29","Sasti OC"],
+  ["V10490","OTHER","Sasti OC"],
+ ].map(([equipment,serialNumber,location])=>normalizeEquipment({equipment,serialNumber,location,oem:"Volvo",driver:"assigned"}));
+ const catalog=["YV2XG30G6T8998983","YV2XBZ0G8R8988109","YV2XG30G8V8903746","YV2XG30G1V8903748","OTHER"].map(VIN=>({VIN}));
+ const {changes,roster,sastiCount}=planDecember(rows,catalog);
+ assert.equal(changes.length,2);
+ assert.equal(sastiCount,2);
+ assert.deepEqual(roster.map(r=>r.vin),catalog.slice(0,4).map(v=>v.VIN));
+ for(const {before,after} of changes){
+  assert.throws(()=>guardImport(before),/Outdated/);
+  guardImport(after);
+  assert.deepEqual(after,normalizeEquipment({...before,serialNumber:after.serialNumber}));
+ }
+ const saved=rows.map(row=>changes.find(c=>c.before===row)?.after||row);
+ assert.equal(planDecember(saved,catalog).changes.length,0);
+ assert.throws(()=>planDecember([...rows,changes[0].after],catalog),/Conflicting/);
+ assert.throws(()=>planDecember(rows,catalog.slice(1)),/mismatch/);
+ assert.throws(()=>planDecember(rows,[...catalog,catalog[2]]),/mismatch/);
+ assert.throws(()=>planDecember(rows.map((r,i)=>i===2?{...r,subscription:"Not subscribed"}:r),catalog),/mismatch/);
+});
