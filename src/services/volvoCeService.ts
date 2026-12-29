@@ -26,9 +26,23 @@ export function isVolvoCeView(filters: DashboardFilters) {
   return (!filters.fleetGroup || filters.fleetGroup === "Excavators") && filters.assetCategory === "HEMM" && filters.company === "Volvo";
 }
 
-export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=false) {
+export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=false, refresh=false) {
   const token = getAuthSession()?.token;
   if (!token) throw new Error("Please sign in.");
+  // One upstream sync per click, even when the selection covers multiple shifts.
+  let refreshNotice = "";
+  if (refresh) {
+    try {
+      const result = await fetch(base + "/integrations/volvo-ce/vehicles", {
+        method: "POST", headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(90000),
+      });
+      if (!result.ok) refreshNotice = result.status === 409
+        ? "Volvo CE is already syncing. Showing the last saved readings. Retry shortly."
+        : "Volvo CE refresh failed. Showing the last saved readings.";
+    } catch {
+      refreshNotice = "Could not confirm the Volvo CE refresh. Showing the last saved readings.";
+    }
+  }
   const roster = ceRoster(await loadMaster());
   const periods = new Map<string, ReturnType<typeof selectedShiftPeriods>>();
   const now = new Date();
@@ -78,6 +92,6 @@ export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=fal
     return { ...machine, pin, period, shifts, inFeed: !!reading, masterPin:pin, equipment: entry.equipment, site,
       location: site?.name || entry?.location || "Unassigned", model: entry?.model || machine.model || "—" };
   });
-  return { rows, syncedAt, unavailable };
+  return { rows, syncedAt, unavailable, refreshNotice };
 }
 export type CeFleet = Awaited<ReturnType<typeof loadCeFleet>>;

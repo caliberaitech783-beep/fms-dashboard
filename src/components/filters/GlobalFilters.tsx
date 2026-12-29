@@ -20,6 +20,7 @@ interface GlobalFiltersProps {
   setFilters: Dispatch<SetStateAction<DashboardFilters>>;
   resetFilters: () => void;
   onRefresh: () => void;
+  refreshing?: boolean;
 }
 
 export function GlobalFilters({
@@ -30,6 +31,7 @@ export function GlobalFilters({
   setFilters,
   resetFilters,
   onRefresh,
+  refreshing,
 }: GlobalFiltersProps) {
   const [open, setOpen] = useState(true);
   return (
@@ -74,7 +76,7 @@ export function GlobalFilters({
         </button>
         {open && (
           <div className="flex gap-2">
-            <Button icon={<RefreshCw className="h-4 w-4" />} onClick={onRefresh}>Refresh</Button>
+            <Button disabled={refreshing} icon={<RefreshCw className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />} onClick={onRefresh}>{refreshing ? "Updating…" : "Refresh"}</Button>
             <Button icon={<RotateCcw className="h-4 w-4" />} onClick={resetFilters}>Reset</Button>
           </div>
         )}

@@ -18,7 +18,7 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
     ["Fuel (L)","Total Fuel","Engine hours","Working hours","Working","Idle hours","Idle"]).filter(k=>columns.includes(k));
   const values = (key:string) => rows.flatMap(r=>typeof r[key] === "number" && Number.isFinite(r[key]) ?
     [{name:r["Door no"] || r.Machine || r["Machine S/N"], value:r[key]}] : []);
-  const rank = fields.find(k=>values(k).length);
+  const rank = fields.find(k=>values(k).length) ?? (preview.oem === "Volvo CE" ? "Fuel (L)" : undefined);
   const top = rank ? values(rank).sort((a,b)=>b.value-a.value).slice(0,5) : [];
   const bySite = new Map<string,number>();
   rows.forEach(r=>{
@@ -50,6 +50,7 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
     {!rows.length ? <p className={panel}>No matching equipment. Check region, site and model.</p> : <>
       <div className="grid gap-3 md:grid-cols-2">
         {rank && <section className={panel}><strong>Top 5 · {rank}</strong>
+          {!top.length && <p className="py-8 text-center text-sm text-coal-600">No paired meter readings for this period.</p>}
           {top.map((item,i)=><div key={i} className="mt-3 flex items-center gap-4 text-sm">
             <span className="w-40 truncate" title={String(item.name)}>{item.name}</span>
             <div className="flex-1 rounded bg-gray-100"><div className="h-3 rounded bg-ore-600" style={{width:(top[0].value ? item.value*100/top[0].value : 0)+"%"}} /></div>

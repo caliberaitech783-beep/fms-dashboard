@@ -1,36 +1,39 @@
 import { useState } from "react";
 import type { DashboardFilters } from "../../types/fleet";
 import type { CeFleet } from "../../services/volvoCeService";
-import { formatDateTime, formatNumber } from "../../utils/formatters";
-import { DataTable, type DataTableColumn } from "../ui/DataTable";
-import { Panel } from "../ui/Panel";
+import { formatDateTime } from "../../utils/formatters";
+import { cePerformance } from "../../utils/cePerformance";
+import { CategoryDashboard } from "./CategoryDashboard";
 import "./management.css";
 
 type Row = CeFleet["rows"][number];
-const metric = (n: number | null) => n == null ? "—" : formatNumber(n, 1);
 function engine(row: Row) {
   if (!row.inFeed) return "Absent from feed";
   if (row.running == null || !row.engineAt) return "Unknown";
   if (!(Date.now() - Date.parse(row.engineAt) < 30 * 60000)) return "Stale";
   return row.running ? "Running" : "Off";
 }
-const columns: DataTableColumn<Row>[] = [
-  { header: "Equipment", render: row => <><strong>{row.equipment}</strong>{row.equipment !== row.pin && <div className="text-xs text-coal-500">{row.pin}</div>}</> },
-  { header: "Model", render: row => row.model },
-  { header: "Site", render: row => row.location },
-  { header: "Engine", render: engine },
-  { header: "Fuel level", align: "right", render: row => row.level == null ? "—" : metric(row.level) + "%" },
-  { header: "Period hours", render: row => metric(row.period?.hours ?? null) },
-  { header: "Period idle (h)", render: row => metric(row.period?.idle ?? null) },
-  { header: "Period fuel (L)", render: row => metric(row.period?.litres ?? null) },
-  { header: "Shifts with fuel", render: row => row.shifts.filter(s=>s.period?.litres!=null).length+" / "+row.shifts.length },
-  { header: "Lifetime (h)", align: "right", render: row => metric(row.hours) },
-  { header: "Lifetime idle (h)", align: "right", render: row => metric(row.idle) },
-  { header: "Lifetime fuel (L)", align: "right", render: row => metric(row.litres) },
-  { header: "Last reading", render: row => formatDateTime(row.lastReading) },
-];
 
-export default function VolvoCeDashboard({ fleet, filters }: { fleet: CeFleet; filters: DashboardFilters }) {
+function performancePreview(rows: Row[]) {
+  const report = cePerformance(rows, false);
+  const columns = ["Door no", "Machine S/N", "Product group", "Model", "Site", "Engine hours",
+    "Working hours", "Idle hours", "Fuel (L)", "Avg fuel (L/h)", "Work (%)", "Idling (%)",
+    "Fuel shifts", "Last reading"];
+  return {
+    ...report, columns,
+    notice: "Only measured shifts contribute. A dash means insufficient readings. The chart ranks engine hours when shift fuel is unavailable.",
+    rows: report.rows.map((r, i) => ({
+      ...r, "Hours / shifts": r["Hours / shifts"], "Idle / shifts": r["Idle / shifts"], "Door no": r.Asset, "Machine S/N": r["PIN 17"], "Product group": "Excavator",
+      "Engine hours": r["Machine hours"], "Working hours": r["Working (h)"], "Idle hours": r["Idle (h)"],
+      "Idling (%)": r["Idle (%)"], "Fuel shifts": r["Fuel / shifts"],
+      "Last reading": rows[i].lastReading ? formatDateTime(rows[i].lastReading) : "—",
+    })),
+  };
+}
+
+export default function VolvoCeDashboard({ fleet, filters, onFiltersChange }: {
+  fleet: CeFleet; filters: DashboardFilters; onFiltersChange: (filters: DashboardFilters) => void;
+}) {
   const [all, setAll] = useState(false);
   const rows = all ? fleet.rows : fleet.rows.filter(row =>
     (!filters.region || filters.region === row.site?.location) &&
@@ -38,15 +41,28 @@ export default function VolvoCeDashboard({ fleet, filters }: { fleet: CeFleet; f
     (filters.contractType === "All" || filters.contractType === row.site?.contractType) &&
     (filters.modelNumber === "All" || filters.modelNumber === row.model));
   const delayed = Date.now() - Date.parse(fleet.syncedAt) > 30 * 60000;
-  return <div className="management-board">
-    <Panel title="Volvo CE · Excavators"
-      subtitle={"Last sync " + formatDateTime(fleet.syncedAt) + " · Every 15 minutes" + (delayed ? " · Sync delayed" : "")}
-      actions={<button className="rounded border border-coal-200 px-3 py-2 text-sm font-semibold text-ore-700" aria-pressed={all} onClick={() => setAll(!all)}>
+  const preview = performancePreview(rows);
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-coal-700">
+      <span role="status"><strong>Volvo CE</strong> · Last sync {formatDateTime(fleet.syncedAt)} · Every 15 minutes
+        {delayed && " · Sync delayed"} · {all ? "All machines" : "Selected fleet"} · {rows.filter(r => r.inFeed).length} of {rows.length} listed by Volvo
+      </span>
+      <button className="rounded-lg border border-coal-200 bg-white px-3 py-1 font-semibold text-ore-700" aria-pressed={all} onClick={() => setAll(!all)}>
         {all ? "Use dashboard filters" : "Show all machines (" + fleet.rows.length + ")"}
-      </button>}>
-      <p className="mb-3 text-sm text-coal-600">{all ? "All sites and models" : "Selected fleet"} · {rows.length} machines · {rows.filter(r=>r.inFeed).length} listed by Volvo CE. Totals include measured shifts only. Each shift needs two distinct meter readings. Lifetime counters and live status are shown separately.</p>
-      {rows.length ? <DataTable rows={rows} columns={columns} getRowKey={row => row.pin} /> :
-        <p className="py-5 text-center">No excavators match these filters. Select Show all connected to see the full Volvo CE fleet.</p>}
-    </Panel>
+      </button>
+    </div>
+    {fleet.refreshNotice && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{fleet.refreshNotice}</p>}
+    <CategoryDashboard preview={preview} filters={{...filters, fleetGroup:"Excavators"}} onFiltersChange={onFiltersChange} />
+    {rows.length > 0 && <details className="rounded-xl border border-coal-200 bg-white p-4 text-sm">
+      <summary className="cursor-pointer font-semibold">Engine status, fuel level and lifetime meters</summary>
+      <div className="mt-3 overflow-auto"><table className="w-full whitespace-nowrap text-left">
+        <thead><tr>{["Door no","Engine","Fuel level","Lifetime (h)","Lifetime idle (h)","Lifetime fuel (L)","Hours / shifts","Idle / shifts","Last reading"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((row,i) => <tr key={row.pin} className="border-t border-coal-100">
+          {[row.equipment,engine(row),row.level == null ? "—" : row.level+"%",row.hours,row.idle,row.litres,
+            preview.rows[i]["Hours / shifts"],preview.rows[i]["Idle / shifts"],preview.rows[i]["Last reading"]].map((v,j) =>
+              <td key={j} className="p-2">{typeof v === "number" ? v.toLocaleString("en-IN",{maximumFractionDigits:2}) : v ?? "—"}</td>)}
+        </tr>)}</tbody>
+      </table></div>
+    </details>}
   </div>;
 }
