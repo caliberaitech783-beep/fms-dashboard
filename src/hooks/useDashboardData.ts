@@ -40,6 +40,7 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
   });
 
   const previousFilters = useRef(filters);
+  const previousRefresh = useRef(refreshKey);
   useEffect(() => {
     let mounted = true;
     let retry: number | undefined;
@@ -48,16 +49,18 @@ export function useDashboardData(filters: DashboardFilters, refreshKey: number, 
 
     const changed = previousFilters.current !== filters;
     previousFilters.current = filters;
-    setState((current) => ({ ...current, category: undefined, overview: changed ? null : current.overview, loading: true, error: null }));
+    setState((current) => ({ ...current, ceFleet: useCe && !changed ? current.ceFleet : undefined, category: undefined, overview: changed ? null : current.overview, loading: true, error: null }));
 
     const update = (patch: Partial<DashboardDataState>) => {
       if (mounted) setState((current) => ({ ...current, ...patch }));
     };
     const load = async () => {
+      const manual = previousRefresh.current !== refreshKey;
+      previousRefresh.current = refreshKey;
       switch (section) {
         case "management":
           if (useCe) {
-            const ceFleet = await loadCeFleet(filters);
+            const ceFleet = await loadCeFleet(filters, false, manual);
             update({ ceFleet, error: null });
             break;
           }

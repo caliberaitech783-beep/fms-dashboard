@@ -207,6 +207,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
             setFilters={setFilters}
             resetFilters={resetFilters}
             onRefresh={reloadDashboard}
+            refreshing={activeSection === "management" && isVolvoCeView(filters) && data.loading}
           />
         )}
         <div className="portal-section min-w-0 w-full">
@@ -266,7 +267,7 @@ function renderSection(
   switch (activeSection) {
     case "management":
       if (isVolvoCeView(filters)) return data.ceFleet
-        ? <VolvoCeDashboard key={JSON.stringify(filters)} fleet={data.ceFleet} filters={filters} />
+        ? <VolvoCeDashboard key={JSON.stringify(filters)} fleet={data.ceFleet} filters={filters} onFiltersChange={onFiltersChange} />
         : <LoadingState />;
       if (equipmentView(filters)) return <CategoryDashboard preview={data.category} filters={filters} onFiltersChange={onFiltersChange} />;
       return <ManagementDashboard overview={data.overview} loading={data.loading} filters={filters} onFiltersChange={onFiltersChange} />;
