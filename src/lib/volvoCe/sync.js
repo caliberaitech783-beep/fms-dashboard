@@ -45,4 +45,30 @@ async function synchronize(store, fetchPage = getFleetPage) {
   }
   throw new Error("Incomplete Volvo CE pagination");
 }
-module.exports = { key, synchronize, normalize };
+// The timer and manual requests can run on different Azure workers. Serialize
+// the read/modify/write of the daily meter history across both entry points.
+async function refreshFleet(store, append, fetchPage = getFleetPage) {
+  const partitionKey = "VOLVO-CE", rowKey = "refresh";
+  const current = await store.get(partitionKey, rowKey);
+  const now = Date.now();
+  if (current?.until > now) return false;
+  const owner = require("node:crypto").randomUUID();
+  const lease = { partitionKey, rowKey, owner, until: now + 180000 };
+  const acquired = current ? await store.replace(lease, current.etag) : await store.create(lease);
+  if (!acquired) return false;
+  try {
+    await synchronize({
+      async write(name, rows) {
+        const active = await store.get(partitionKey, rowKey);
+        if (active?.owner !== owner || active.until <= Date.now()) throw Error("Volvo CE refresh expired");
+        await append("ce", rows.map(m => ({ id: m.pin, meters: m.meters })));
+        await store.write(name, rows);
+      },
+    }, fetchPage);
+    return true;
+  } finally {
+    const active = await store.get(partitionKey, rowKey);
+    if (active?.owner === owner) await store.replace({ ...lease, until: 0 }, active.etag);
+  }
+}
+module.exports = { key, synchronize, normalize, refreshFleet };

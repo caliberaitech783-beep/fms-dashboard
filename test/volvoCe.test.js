@@ -1,7 +1,34 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { getFleetPage } = require("../src/lib/volvoCe/client");
-const { synchronize, normalize } = require("../src/lib/volvoCe/sync");
+const { synchronize, normalize, refreshFleet } = require("../src/lib/volvoCe/sync");
+
+test("manual and timer refresh share a lease and save meter history before publishing", async () => {
+  let lease, saved;
+  const events = [];
+  const store = {
+    get: async () => lease,
+    create: async row => { lease = row; return true; },
+    replace: async row => { lease = row; return true; },
+    write: async (_, rows) => { events.push("publish"); saved = rows; },
+  };
+  const append = async (make, points) => {
+    assert.equal(make, "ce");
+    assert.equal(points[0].meters.hours[1], 123);
+    events.push("history");
+  };
+  const page = async () => {
+    assert.equal(await refreshFleet(store, append, page), false);
+    events.push("fetch");
+    return { equipment: [{ equipmentHeader: { pin17: "VCE1" }, cumulativeOperatingHours: { hour: 123 } }] };
+  };
+  assert.equal(await refreshFleet(store, append, page), true);
+  assert.deepEqual(events, ["fetch", "history", "publish"]);
+  await assert.rejects(refreshFleet(store, append, async () => { throw Error("offline"); }));
+  assert.equal(saved[0].hours, 123);
+  assert.equal(lease.until, 0);
+  assert.equal(await refreshFleet(store, append, page), true);
+});
 
 test("CE sync only publishes complete pages and preserves zero counters", async () => {
   const machine = { equipmentHeader: { pin17: "VCE1" }, cumulativeIdleHours: { hour: 0 },
