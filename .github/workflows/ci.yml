@@ -39,3 +39,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm audit --omit=dev
+
+  liugong-receiver:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: liugong-receiver
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 18 # The version Ubuntu 24.04 installs on the server.
+      - run: npm test

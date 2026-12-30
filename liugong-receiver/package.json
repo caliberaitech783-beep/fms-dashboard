@@ -1,0 +1,9 @@
+{
+  "name": "liugong-receiver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Listens on a TCP port and stores the raw data LiuGong sends.",
+  "main": "receiver.js",
+  "scripts": { "start": "node receiver.js", "test": "node --test" },
+  "engines": { "node": ">=18" }
+}
