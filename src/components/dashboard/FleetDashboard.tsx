@@ -143,10 +143,10 @@ export function FleetDashboard({ rows, alerts, loading, onReload, onRefresh }: F
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         {statusSummary.map((item) => (
           <Panel key={item.status}>
-            <div className="flex items-center justify-between gap-3">
+            <div data-print-kpi className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-coal-500">{titleCase(item.status)}</p>
-                <p className="mt-2 text-3xl font-semibold text-coal-950">{formatNumber(item.count)}</p>
+                <p data-kpi="label" className="text-xs font-semibold uppercase tracking-wide text-coal-500">{titleCase(item.status)}</p>
+                <p data-kpi="value" className="mt-2 text-3xl font-semibold text-coal-950">{formatNumber(item.count)}</p>
               </div>
               <StatusBadge status={item.status} />
             </div>

@@ -42,7 +42,10 @@ import { ReportStatusBadge } from "../reports/ReportStatusBadge";
 import {
   DriverStandstillReportPreview,
   driverStandstillColumns,
+  driverStandstillPrint,
 } from "./DriverStandstillReportPreview";
+import { SmartPrintButton } from "../../smartPrint/SmartPrintButton";
+import { reportPrintJob } from "../../smartPrint/sources";
 import { ReportDrilldownRows } from "./ReportDrilldownRows";
 import { ReportExplorerControls } from "./ReportExplorerControls";
 
@@ -437,6 +440,24 @@ export function ReportsDashboard({
     }
   };
 
+  const createPrintJob = () => {
+    const report = preview!;
+    const driverwise = selectedReport === "Driverwise Standstill Tracking" && report.period && report.oem !== "LiuGong";
+    return reportPrintJob({
+      title: report.displayTitle ?? reportTitle ?? selectedReport,
+      preview: report,
+      rows: exploredRows,
+      columns: explorerColumns,
+      filters,
+      groupBy: activeExplorerState.drilldownColumn,
+      subGroupBy: activeExplorerState.subDrilldownColumn,
+      ...(driverwise ? driverStandstillPrint(report) : {
+        summary: report.summary,
+        header: reportColumnLabel(selectedReport),
+      }),
+    });
+  };
+
   const handleCardDownload = async (report: ReportView, format: "PDF" | "Excel") => {
     if (!canExportReports || report.status !== "ready") {
       return;
@@ -591,6 +612,7 @@ export function ReportsDashboard({
               )}
               {canExportReports && (
                 <>
+                  <SmartPrintButton disabled={!canExportPreview} createJob={createPrintJob} />
                   <Button
                     icon={<Download className="h-4 w-4" />}
                     variant="primary"
@@ -751,6 +773,9 @@ export function ReportsDashboard({
   );
 }
 
+const reportColumnLabel = (reportType: ReportType) => (column: string) =>
+  reportType === "Eicher Report" || reportType === "CASE Report" ? column : titleCase(column);
+
 interface ReportPreviewTableProps {
   reportType: ReportType;
   columns: string[];
@@ -780,7 +805,7 @@ function ReportPreviewTable({
                 key={column}
                 className="whitespace-nowrap border-b border-coal-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-coal-500"
               >
-                {reportType === "Eicher Report" || reportType === "CASE Report" ? column : titleCase(column)}
+                {reportColumnLabel(reportType)(column)}
               </th>
             ))}
           </tr>

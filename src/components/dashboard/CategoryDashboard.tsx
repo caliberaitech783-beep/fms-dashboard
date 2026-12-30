@@ -34,12 +34,12 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
   const visible = rows.filter(r=>columns.some(k=>String(r[k]??"").toLowerCase().includes(search.trim().toLowerCase())));
   return <div className="space-y-3 pb-3 text-coal-900">
     <div className="flex flex-wrap gap-3">
-      <div className={panel+" flex-1"}><strong>{filters.fleetGroup}</strong><div className="text-2xl font-bold text-ore-700">{rows.length}</div>Machines</div>
+      <div data-print-kpi className={panel+" flex-1"}><strong data-kpi="label">{filters.fleetGroup}</strong><div data-kpi="value" className="text-2xl font-bold text-ore-700">{rows.length}</div><span data-kpi="note">Machines</span></div>
       {fields.map(key=>{
         const data = values(key);
-        return <div className={panel+" flex-1 whitespace-nowrap"} key={key}><strong>{key}</strong>
-          <div className="text-2xl font-bold text-ore-700">{data.length ? fmt(data.reduce((a,b)=>a+b.value,0)) : "—"}</div>
-          <small>{data.length} of {rows.length} reporting</small></div>;
+        return <div data-print-kpi className={panel+" flex-1 whitespace-nowrap"} key={key}><strong data-kpi="label">{key}</strong>
+          <div data-kpi="value" className="text-2xl font-bold text-ore-700">{data.length ? fmt(data.reduce((a,b)=>a+b.value,0)) : "—"}</div>
+          <small data-kpi="note">{data.length} of {rows.length} reporting</small></div>;
       })}
     </div>
     {ev && rows.some(r=>r["Product group"]==="Electric Tipper") && (filters.shift!=="All" || filters.dateTo>yesterday || filters.timePeriodMode==="custom") &&

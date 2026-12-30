@@ -19,6 +19,8 @@ import {
 } from "./model";
 import { readPair } from "./import";
 import { exportData } from "./export";
+import { SmartPrintButton } from "../smartPrint/SmartPrintButton";
+import { printValue } from "../smartPrint/sources";
 import "./analytics.css";
 
 interface Props {
@@ -385,6 +387,12 @@ export default function Analytics({
                 </h2>
                 {canExport && (
                   <div className="ca-tools">
+                    <SmartPrintButton disabled={!rows.length} createJob={() => ({
+                      title: "CASE Analytics: " + titles[idx], notice: note, kpis: [], charts: [],
+                      meta: ["OEM: CASE | Site: " + (site || "All selected sites") + (vin ? " | Machine: " + vin : ""),
+                        "Period: " + start + " to " + end + (isPortal ? " (machine local dates)" : " (IST)")],
+                      tables: [{ title: titles[idx], columns, rows: rows.map((r) => ({ kind: "row", cells: columns.map((c) => printValue(r[c])) })) }],
+                    })} />
                     <button
                       disabled={!rows.length}
                       onClick={() => save("PDF")}

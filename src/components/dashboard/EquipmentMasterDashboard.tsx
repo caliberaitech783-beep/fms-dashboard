@@ -2,9 +2,11 @@ import { reconcileEicher } from "../../utils/eicherMapping";
 import { fetchEicherLiveSnapshot } from "../../services/adapters/eicherLiveService";
 import type {Vehicle} from "../../types/fleet";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, RefreshCw, Trash2, Filter, Plus, Printer, Search, Upload, X } from "lucide-react";
+import { ChevronDown, Download, RefreshCw, Trash2, Filter, Plus, Search, Upload, X } from "lucide-react";
 import { equipmentMasterService, type EquipmentRecord } from "../../services/equipmentMasterService";
 import { equipmentColumns, equipmentCsv, parseEquipmentCsv, preserveEquipmentDetails } from "../../utils/equipmentCsv";
+import { SmartPrintButton } from "../../smartPrint/SmartPrintButton";
+import type { PrintJob } from "../../smartPrint/model";
 import "./equipmentMaster.css";
 
 const emptyRecord: EquipmentRecord = { id: "", equipment: "", serialNumber: "", category: "", model: "", oem: "", location: "", roadStatus: "Unknown" };
@@ -13,13 +15,6 @@ function download(rows: EquipmentRecord[], name = "equipment-master.csv") {
   const url = URL.createObjectURL(new Blob([equipmentCsv(rows)], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function printRows(rows: EquipmentRecord[]) {
-  const popup = window.open("", "_blank");
-  if (!popup) throw new Error("Allow pop-ups to print the equipment table.");
-  const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]!));
-  popup.document.write(`<html><head><title>Equipment Master</title><style>body{font:12px Arial;padding:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:7px;text-align:left}thead{display:table-header-group}@page{size:A4 landscape}</style></head><body><h1>Equipment Master</h1><p>${rows.length} records</p><table><thead><tr>${equipmentColumns.map(([, label]) => `<th>${label}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${equipmentColumns.map(([key]) => `<td>${escape(row[key] || "-")}</td>`).join("")}</tr>`).join("")}</tbody></table></body></html>`);
-  popup.document.close(); popup.focus(); popup.print();
 }
 
 export function EquipmentMasterDashboard() {
@@ -82,7 +77,17 @@ export function EquipmentMasterDashboard() {
     } catch (error) { setMessage((error as Error).message); }
     finally { setSaving(false); }
   }
-  function print() { try { printRows(chosen.length ? chosen : visible); } catch (error) { setMessage((error as Error).message); } }
+  function createPrintJob(): PrintJob {
+    const printed = chosen.length ? chosen : visible;
+    const active = Object.values(filters).filter(Boolean).join(", ");
+    return {
+      title: "Equipment Master", kpis: [], charts: [],
+      meta: [`${chosen.length ? "Selected records" : "Records shown"}: ${printed.length} of ${rows.length}`,
+        [active && `Filters: ${active}`, search.trim() && `Search: ${search.trim()}`].filter(Boolean).join(" | ")],
+      tables: [{ title: "Equipment", columns: equipmentColumns.map(([, label]) => label),
+        rows: printed.map(row => ({ kind: "row", cells: equipmentColumns.map(([key]) => row[key] || "") })) }],
+    };
+  }
   return <section className="equipment-master" aria-label="Equipment Master">
     <header className="em-header"><div><h1>Equipment master</h1><p>All equipment · {visible.length.toLocaleString()} records shown</p></div>
       <div className="em-tools">
@@ -96,8 +101,8 @@ export function EquipmentMasterDashboard() {
           else setMessage("Eicher snapshot unavailable.");
         }}>{eicher ? "Close Eicher review" : "Check Eicher mappings"}</button>
         <button onClick={() => { setImportOpen(true); setImportRows([]); }}><Upload size={18} />Import</button>
-        <details className="em-export"><summary><Printer size={18} />Print/Export<ChevronDown size={16} /></summary><div>
-          <button onClick={print} disabled={!visible.length}>Print / Save PDF{chosen.length ? " (selected)" : ""}</button>
+        <SmartPrintButton createJob={createPrintJob} disabled={loading || !visible.length} label={chosen.length ? `Smart Print (${chosen.length})` : "Smart Print"} />
+        <details className="em-export"><summary><Download size={18} />Export<ChevronDown size={16} /></summary><div>
           <button onClick={() => download(chosen.length ? chosen : visible)} disabled={!visible.length}>Export CSV{chosen.length ? " (selected)" : ""}</button>
         </div></details>
         <button className="em-add" onClick={() => setRecord({ ...emptyRecord })}><Plus size={18} />Add record</button>

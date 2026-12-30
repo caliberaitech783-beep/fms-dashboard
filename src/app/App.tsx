@@ -4,7 +4,8 @@ import { reportService } from "../services/reportService";
 import { invalidatePortalData } from "../services/dataAccess";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AuthProvider, useAuth } from "../auth/AuthContext";
-import { canAccessNav } from "../auth/permissions";
+import { capturePage, describeFilters } from "../smartPrint/sources";
+import { canAccessNav, hasPermission } from "../auth/permissions";
 import { NAV_ITEMS, type NavItemId } from "../constants/routes";
 import { useDashboardData } from "../hooks/useDashboardData";
 import { useFleetFilters } from "../hooks/useFleetFilters";
@@ -93,6 +94,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
     message: string;
   } | null>(null);
   const sectionTimerRef = useRef<{ section: NavItemId; startedAt: number } | null>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
   const { filters, setFilter, setFilters, resetFilters, options } = useFleetFilters(activeSection === "management");
   const data = useDashboardData(filters, refreshKey, activeSection);
   const showGlobalFilters = !["users", "notifications", "admin-notifications", "equipment-master"].includes(activeSection);
@@ -194,6 +196,9 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
         <div className="portal-content px-3 pt-4 pb-20 lg:pb-4">
         {showGlobalFilters && (
           <GlobalFilters
+            createPrintJob={["management", "fleet", "master-data"].includes(activeSection) && !data.loading && hasPermission(currentUser, "reports:export")
+              ? () => capturePage(sectionRef.current!, allowedItems.find((item) => item.id === activeSection)?.label ?? "Fleet", describeFilters(filters))
+              : undefined}
             viewReports={activeSection === "management" && allowedItems.some(item => item.id === "reports") ? () => handleSectionChange("reports") : undefined}
             title={allowedItems.find((item) => item.id === activeSection)?.label ?? "Fleet"}
             filters={filters}
@@ -210,7 +215,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
             refreshing={activeSection === "management" && isVolvoCeView(filters) && data.loading}
           />
         )}
-        <div className="portal-section min-w-0 w-full">
+        <div ref={sectionRef} className="portal-section min-w-0 w-full">
           <div className="mobile-nav-wrap mb-4">
             <MobileNav active={activeSection} onChange={handleSectionChange} items={allowedItems} />
           </div>
