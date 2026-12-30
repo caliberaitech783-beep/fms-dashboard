@@ -1,0 +1,33 @@
+#cloud-config
+package_update: true
+packages: [nodejs]
+write_files:
+  - path: /opt/liugong-receiver/receiver.js
+    encoding: b64
+    permissions: "0644"
+    content: __RECEIVER__
+  - path: /etc/systemd/system/liugong-receiver.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=LiuGong raw data receiver
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      ExecStart=/usr/bin/node /opt/liugong-receiver/receiver.js
+      Environment=PORT=__PORT__
+      Environment=STORAGE_ACCOUNT=__ACCOUNT__
+      Environment=STORAGE_TABLE=__TABLE__
+      DynamicUser=yes
+      StateDirectory=liugong-receiver
+      Restart=always
+      RestartSec=5
+      NoNewPrivileges=yes
+      ProtectSystem=strict
+      ProtectHome=yes
+      PrivateTmp=yes
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable --now liugong-receiver
