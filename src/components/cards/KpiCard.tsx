@@ -12,7 +12,7 @@ interface KpiCardProps {
 
 export function KpiCard({ metric, icon, onClick, actionLabel = "Drill down" }: KpiCardProps) {
   return (
-    <article className={cx(
+    <article data-print-kpi className={cx(
       "kpi-card group relative rounded-lg border border-coal-200 bg-white p-4 shadow-sm",
       onClick && "transition hover:-translate-y-0.5 hover:border-ore-500 hover:shadow-md focus-within:ring-2 focus-within:ring-ore-500 focus-within:ring-offset-2",
     )}>
@@ -26,9 +26,9 @@ export function KpiCard({ metric, icon, onClick, actionLabel = "Drill down" }: K
       )}
       <div className="pointer-events-none relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-coal-500">{metric.label}</p>
-          <p className="mt-2 break-words text-2xl font-bold text-ore-700">{metric.value}</p>
-          {metric.subLabel && <p className="mt-1 text-xs text-coal-500">{metric.subLabel}</p>}
+          <p data-kpi="label" className="text-xs font-semibold uppercase tracking-wide text-coal-500">{metric.label}</p>
+          <p data-kpi="value" className="mt-2 break-words text-2xl font-bold text-ore-700">{metric.value}</p>
+          {metric.subLabel && <p data-kpi="note" className="mt-1 text-xs text-coal-500">{metric.subLabel}</p>}
           {onClick && (
             <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-ore-700">
               {actionLabel}

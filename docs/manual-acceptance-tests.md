@@ -45,3 +45,13 @@
 3. Configure Meta webhook challenge.
 4. Send one approved template to the opted-in test recipient only after Meta setup.
 5. Confirm webhook status events are accepted only with a valid signature.
+
+## Smart Print
+
+Automated check: `npm run build`, then `node test/smart-print.browser.cjs` (needs Playwright and `pdfinfo`/`pdftotext`).
+
+1. Open a report with data, choose Smart Print and confirm the page count, site, shift and period.
+2. Choose Print or save PDF and confirm the browser shows the same number of pages.
+3. Print one page on the office printer at 100% scale and confirm nothing is cut off at the edges.
+4. Repeat from the Management Dashboard, Fleet, Equipment Master and CASE Analytics.
+5. Log in with a role that cannot export and confirm Smart Print is absent from reports and dashboards.

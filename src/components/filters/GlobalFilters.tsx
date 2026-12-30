@@ -5,6 +5,8 @@ import type { DashboardFilters } from "../../types/fleet";
 import type { FilterOptions } from "../../hooks/useFleetFilters";
 import "./categories.css";
 import { SHIFT_OPTIONS } from "../../constants/shifts";
+import type { PrintJob } from "../../smartPrint/model";
+import { SmartPrintButton } from "../../smartPrint/SmartPrintButton";
 import { Button } from "../ui/Button";
 import { TimePeriodPicker } from "./TimePeriodPicker";
 import { applyFleetTimePeriod } from "../../utils/filterState";
@@ -13,6 +15,7 @@ const regionOptions = ["WCL", "NCL"].map((value) => ({ value, label: value }));
 
 interface GlobalFiltersProps {
   viewReports?: () => void;
+  createPrintJob?: () => PrintJob;
   title: string;
   filters: DashboardFilters;
   options: FilterOptions;
@@ -24,7 +27,7 @@ interface GlobalFiltersProps {
 }
 
 export function GlobalFilters({
-  title, viewReports,
+  title, viewReports, createPrintJob,
   filters,
   options,
   setFilter,
@@ -75,7 +78,8 @@ export function GlobalFilters({
           </span>
         </button>
         {open && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {createPrintJob && <SmartPrintButton createJob={createPrintJob} />}
             <Button disabled={refreshing} icon={<RefreshCw className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />} onClick={onRefresh}>{refreshing ? "Updating…" : "Refresh"}</Button>
             <Button icon={<RotateCcw className="h-4 w-4" />} onClick={resetFilters}>Reset</Button>
           </div>

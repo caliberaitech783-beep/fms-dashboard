@@ -1,6 +1,7 @@
 import { SCANIA_STANDSTILL_COLUMNS, scaniaStandstillSummary } from "../../utils/scaniaStandstill";
 import type { ReportPreview } from "../../types/reports";
 import type { ReportRow } from "../../utils/reportExplorer";
+import type { Tone } from "../../smartPrint/model";
 import { cx } from "../ui/cx";
 import { ReportDrilldownRows } from "./ReportDrilldownRows";
 
@@ -55,7 +56,7 @@ export function driverStandstillColumns(preview?: ReportPreview | null) {
   ];
 }
 
-const HEADERS: Record<string, string> = {
+export const driverStandstillHeaders: Record<string, string> = {
   [VEHICLE]: "Vehicles",
   [DRIVER]: "Drivers",
   [TOTAL_TIME]: "Total time (hh:mm)",
@@ -90,11 +91,7 @@ export function DriverStandstillReportPreview({
   const period = preview.period;
   const scania = isScaniaReport(preview);
   const displayColumns = driverStandstillColumns(preview);
-  const summary = scania ? scaniaStandstillSummary(preview.rows) : resolveDriverStandstillSummary(preview);
-  const averages = {
-    fuelEconomy: average(preview.rows, scania ? "Consumption liquid fuel (km/l)" : EFFICIENCY),
-    litresPerHour: average(preview.rows, scania ? "Consumption liquid fuel (litres/h)" : AVERAGE_DIESEL),
-  };
+  const { summary, averages } = driverStandstillFigures(preview);
 
   return (
     <div className="driver-standstill-report space-y-4">
@@ -149,7 +146,7 @@ export function DriverStandstillReportPreview({
                       (column === VEHICLE || column === "Registration number") && "min-w-24 text-left",
                     )}
                   >
-                    {HEADERS[column]}
+                    {driverStandstillHeaders[column]}
                   </th>
                 ))}
               </tr>
@@ -194,6 +191,30 @@ export function DriverStandstillReportPreview({
       )}
     </div>
   );
+}
+
+function driverStandstillFigures(preview: ReportPreview) {
+  const scania = isScaniaReport(preview);
+  return {
+    summary: scania ? scaniaStandstillSummary(preview.rows) : resolveDriverStandstillSummary(preview),
+    averages: {
+      fuelEconomy: average(preview.rows, scania ? "Consumption liquid fuel (km/l)" : EFFICIENCY),
+      litresPerHour: average(preview.rows, scania ? "Consumption liquid fuel (litres/h)" : AVERAGE_DIESEL),
+    },
+  };
+}
+
+/** The same summary row and highlights as on screen, for Smart Print. */
+export function driverStandstillPrint(preview: ReportPreview) {
+  const { summary, averages } = driverStandstillFigures(preview);
+  return {
+    summary,
+    header: (column: string) => driverStandstillHeaders[column] ?? column,
+    tone: (column: string, value: string | number | null): Tone => {
+      const highlight = metricCellClass(column, value, averages);
+      return highlight.includes("red") ? "bad" : highlight ? "warn" : "";
+    },
+  };
 }
 
 function isScaniaReport(preview?: ReportPreview | null) {
