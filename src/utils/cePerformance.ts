@@ -17,18 +17,21 @@ export function cePerformance(machines:CeFleet["rows"],split:boolean):ReportPrev
     const pin=ceChassis.has(m.masterPin)?m.masterPin:m.pin;
     for(const parts of split ? m.shifts.map(s=>[s]) : [m.shifts]) {
       const paired=parts.flatMap(({period:p})=>p && p.hours!=null && p.idle!=null && p.idle<=p.hours ? [p] : []);
-      const hours=paired.reduce((sum,p)=>sum+p.hours!,0);
-      const idle=paired.reduce((sum,p)=>sum+p.idle!,0);
       const period=split?parts[0].period:m.period;
+      const coverage=period?.coverage;
+      const hours=coverage?coverage.idle.hours:paired.reduce((sum,p)=>sum+p.hours!,0);
+      const idle=coverage?period?.idle:paired.length?paired.reduce((sum,p)=>sum+p.idle!,0):null;
+      const working=hours!=null && idle!=null && hours>=idle ? hours-idle : null;
       const measured=parts.filter(s=>s.period?.litres!=null);
       const aligned=measured.filter(s=>s.period?.hours!=null);
-      const run=aligned.reduce((sum,s)=>sum+s.period!.hours!,0);
+      const run=coverage?coverage.fuel.hours:aligned.reduce((sum,s)=>sum+s.period!.hours!,0);
+      const litres=coverage?period?.litres:aligned.reduce((sum,s)=>sum+s.period!.litres!,0);
       rows.push({Asset:m.equipment,"PIN 17":pin,"Chassis ID":m.chassis || ceChassis.get(pin) || null,
         Model:m.model,Site:m.location,...(split?{Date:parts[0].date,Shift:parts[0].shift}:{}),
-        "Machine hours":period?.hours??null,"Working (h)":paired.length?round(hours-idle):null,
-        "Idle (h)":paired.length?round(idle):null,"Work (%)":hours?round(100*(hours-idle)/hours):null,
-        "Idle (%)":hours?round(100*idle/hours):null,"Fuel (L)":period?.litres??null,
-        "Avg fuel (L/h)":run?round(aligned.reduce((sum,s)=>sum+s.period!.litres!,0)/run):null,
+        "Machine hours":period?.hours??null,"Working (h)":working!=null?round(working):null,
+        "Idle (h)":idle!=null?round(idle):null,"Work (%)":hours && working!=null?round(100*working/hours):null,
+        "Idle (%)":hours && working!=null?round(100*(hours-working)/hours):null,"Fuel (L)":period?.litres??null,
+        "Avg fuel (L/h)":run && litres!=null?round(litres/run):null,
         "Hours / shifts":parts.filter(s=>s.period?.hours!=null).length+"/"+parts.length,
         "Idle / shifts":paired.length+"/"+parts.length,"Fuel / shifts":measured.length+"/"+parts.length,
         "Feed":!m.inFeed?"Absent":m.lastReading?"Listed":"No readings",
@@ -40,7 +43,9 @@ export function cePerformance(machines:CeFleet["rows"],split:boolean):ReportPrev
   return {reportType:split?"Shift-wise Fuel Report":"Utilization Report",oem:"Volvo CE",generatedAt:new Date().toISOString(),
     displayTitle:split?"Volvo CE shift performance":"Volvo CE excavator performance",rows,columns:[...columns,...status],
     ceSections:[{title:"Fuel and utilization",columns},{title:"Meter coverage and latest readings",columns:[...keys,...status]}],
-    notice:"Only measured shifts contribute. Work and idle use paired hours. Average fuel uses shifts with both hours and litres. Coverage shows measured shifts / requested shifts. Lifetime readings are separate."};
+    notice:!split && machines.some(m=>m.period.coverage)
+      ? "All Shifts uses first and last readings within the period. Work and fuel rates use engine hours near the corresponding meter times. Coverage may be partial. Shift counts exclude readings spanning shifts."
+      : "Only measured shifts contribute. Work and idle use paired hours. Average fuel uses shifts with both hours and litres. Coverage shows measured shifts / requested shifts. Lifetime readings are separate."};
 }
 
 function period(name:string) {

@@ -50,10 +50,13 @@ export async function categoryReport(reportType: ReportType, f: DashboardFilters
     if (!matches(f,r.site,r.model)) continue;
     for (const part of split ? r.shifts : [{period:r.period,date:"",shift:""}]) {
     const {hours, idle, litres}=part.period ?? {};
+      const coverage=part.period?.coverage;
+      const fuelHours=coverage?coverage.fuel.hours:hours;
+      const idleHours=coverage?coverage.idle.hours:hours;
     rows.push({"Door no":r.equipment,"Machine S/N":r.pin,OEM:"Volvo",Model:r.model,Site:r.location, ...(split ? {Date:part.date,Shift:part.shift} : {}),
       "Engine hours":hours ?? null,"Idle hours":idle ?? null,"Fuel (L)":litres ?? null,
-      "Avg fuel (L/h)":hours && litres!=null ? Number((litres/hours).toFixed(2)) : null,
-      "Idling (%)":hours && idle!=null ? Number((idle*100/hours).toFixed(2)) : null,
+      "Avg fuel (L/h)":fuelHours && litres!=null ? Number((litres/fuelHours).toFixed(2)) : null,
+      "Idling (%)":idleHours && idle!=null ? Number((idle*100/idleHours).toFixed(2)) : null,
       ...(onlyVolvo ? {"Lifetime hours":r.hours,"Lifetime idle (h)":r.idle,"Lifetime fuel (L)":r.litres,"Fuel level (%)":r.level,"Last reading":r.lastReading}
         : {})});
     }
