@@ -44,7 +44,9 @@ export function cePerformance(machines:CeFleet["rows"],split:boolean):ReportPrev
     displayTitle:split?"Volvo CE shift performance":"Volvo CE excavator performance",rows,columns:[...columns,...status],
     ceSections:[{title:"Fuel and utilization",columns},{title:"Meter coverage and latest readings",columns:[...keys,...status]}],
     notice:!split && machines.some(m=>m.period.coverage)
-      ? "All Shifts uses first and last readings within the period. Work and fuel rates use engine hours near the corresponding meter times. Coverage may be partial. Shift counts exclude readings spanning shifts."
+      ? "Engine totals cover the available engine readings. Working hours and percentages use the idle interval. L/h uses the fuel interval. Coverage may be partial." +
+        (machines.some(m=>m.period.coverage?.idle.estimated || m.period.coverage?.fuel.estimated)
+          ? " Some derived values use estimated engine hours at meter boundaries, based on interpolation or nearby readings." : "")
       : "Only measured shifts contribute. Work and idle use paired hours. Average fuel uses shifts with both hours and litres. Coverage shows measured shifts / requested shifts. Lifetime readings are separate."};
 }
 

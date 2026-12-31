@@ -43,19 +43,36 @@ function delta(points,field) {
   return Math.round(value*1000)/1000;
 }
 
-function coverage(points) {
+const HOUR=3600000;
+const MAX_GAP=12*HOUR;
+
+// Volvo reports daily idle and fuel counters independently of the engine clock.
+function engineBoundary(engine,t,span) {
+  const i=engine.findIndex(p=>p[2]>=t);
+  const right=engine[i], left=i<0?engine.at(-1):engine[i-1];
+  if (right?.[2]===t) return right;
+  if (left && right && right[2]-left[2]<=MAX_GAP) {
+    if (delta([left,right],"hours")==null) return null;
+    const fraction=(t-left[2])/(right[2]-left[2]);
+    return [left[0],"hours",t,left[3]+fraction*(right[3]-left[3])];
+  }
+  // At a history edge use only a nearby observation, never project a run rate.
+  const closest=!right || (left && t-left[2]<right[2]-t) ? left : right;
+  if (!closest || Math.abs(t-closest[2])>Math.min(4*HOUR,span*0.05)) return null;
+  return [closest[0],"hours",t,closest[3]];
+}
+
+function coverage(points,context) {
   const sorted = field => points.filter(p=>p[1]===field).sort((a,b)=>a[2]-b[2]);
-  const engine=sorted("hours");
+  const engine=context.filter(p=>p[1]==="hours").sort((a,b)=>a[2]-b[2]);
   function meter(field) {
     const samples=sorted(field);
     const start=samples[0]?.[2], end=samples.at(-1)?.[2];
-    // Use observed engine readings near both meter boundaries, never interpolate.
-    const nearest=t=>engine.reduce((best,p)=>Math.abs(p[2]-t)<Math.abs(best[2]-t)?p:best,engine[0]);
-    const a=nearest(start), b=nearest(end);
-    const tolerance=Math.min(3600000,(end-start)/10);
-    const hours=a && b && a[2]<b[2] && Math.abs(a[2]-start)<=tolerance && Math.abs(b[2]-end)<=tolerance
-      ? delta(engine.filter(p=>p[2]>=a[2] && p[2]<=b[2]),"hours") : null;
-    return {count:samples.length,start,end,hours};
+    if (samples.length<2) return {count:samples.length,start,end,hours:null};
+    const a=engineBoundary(engine,start,end-start), b=engineBoundary(engine,end,end-start);
+    const hours=a && b ? delta([a,...engine.filter(p=>p[2]>start && p[2]<end),b],"hours") : null;
+    const estimated=hours!=null && (!engine.includes(a) || !engine.includes(b));
+    return {count:samples.length,start,end,hours,estimated};
   }
   return {fuel:meter("litres"),idle:meter("idle")};
 }
@@ -65,21 +82,27 @@ async function totals(make,from,to,store=db,includeCoverage=false) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start || end-start>32*DAY)
     throw Object.assign(Error("Invalid meter window"),{statusCode:400});
   const grouped=new Map();
-  for (let day=Math.floor(start/DAY);day<=Math.floor(Math.min(Date.now(),end)/DAY);day++) {
+  const margin=includeCoverage && make==="ce" ? MAX_GAP : 0;
+  for (let day=Math.floor((start-margin)/DAY);day<=Math.floor(Math.min(Date.now(),end+margin)/DAY);day++) {
     const pts=(await store.read(windowKey(make,day)))?.value || [];
     for (const p of pts) {
-      if (p[2]<start || p[2]>end) continue;
+      const pad=p[1]==="hours"?margin:0;
+      if (p[2]<start-pad || p[2]>end+pad) continue;
       if (!grouped.has(p[0])) grouped.set(p[0],[]);
       grouped.get(p[0]).push(p);
     }
   }
-  return new Map([...grouped].map(([id,points])=>{
+  const result=new Map();
+  for (const [id,context] of grouped) {
+    const points=context.filter(p=>p[2]>=start && p[2]<=end);
+    if (!points.length) continue;
     const row=Object.fromEntries(fields.map(k=>[k,delta(points.filter(p=>p[1]===k),k)]));
     if (includeCoverage && make==="ce") {
-      row.coverage=coverage(points);
+      row.coverage=coverage(points,context);
       if (row.idle>row.coverage.idle.hours) row.coverage.idle.hours=null;
     } else if (row.hours==null || row.idle>row.hours) row.idle=null;
-    return [id,row];
-  }));
+    result.set(id,row);
+  }
+  return result;
 }
 module.exports={append,totals};
