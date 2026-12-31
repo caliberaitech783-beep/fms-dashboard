@@ -12,7 +12,7 @@ function meterSpan(row:Row, field:"fuel"|"idle") {
   if (meter?.start==null || meter.end==null) return "No readings";
   const stamp=(t:number)=>formatDateTime(new Date(t).toISOString());
   if (meter.count===1) return stamp(meter.start);
-  return stamp(meter.start)+" – "+stamp(meter.end)+(meter.hours==null?" · unmatched":" · "+meter.hours.toFixed(2)+" engine h");
+  return stamp(meter.start)+" – "+stamp(meter.end)+(meter.hours==null?" · unmatched":" · "+meter.hours.toFixed(2)+" engine h"+(meter.estimated?" (estimated)":""));
 }
 function engine(row: Row) {
   if (!row.inFeed) return "Absent from feed";

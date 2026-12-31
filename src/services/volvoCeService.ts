@@ -5,7 +5,7 @@ import { siteFor } from "./equipmentRosterService";
 import type { DashboardFilters } from "../types/fleet";
 import { ceChassis, cePin, ceRoster } from "../utils/volvoCe";
 
-interface MeterWindow { count:number; start?:number; end?:number; hours:number|null }
+interface MeterWindow { count:number; start?:number; end?:number; hours:number|null; estimated?:boolean }
 interface Machine {
   period?: { hours:number|null; idle:number|null; litres:number|null; coverage?:{idle:MeterWindow;fuel:MeterWindow} } | null;
   pin: string;
