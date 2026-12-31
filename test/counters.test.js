@@ -1,6 +1,35 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {append,totals}=require("../src/lib/oem/counters");
+test("CE aligns midnight meters using adjacent history without adding outside hours to totals",async()=>{
+  const db=new Map(),store={read:k=>db.get(k),save:(k,value)=>db.set(k,{value})};
+  const at=h=>new Date(Date.parse("2026-09-02T00:00:00Z")+h*3600000).toISOString();
+  const save=(h,value,idle,fuel)=>append("ce",[{id:"118",meters:{
+    hours:[at(h),value],idle:[at(h),idle],litres:[at(h),fuel]}}],store,Date.parse(at(150)));
+  await save(-2,100,0,0);
+  await save(0,null,5,100);
+  await save(2,102);
+  await save(142,222);
+  await save(144,null,20,4100);
+  await save(146,226);
+  const read=async()=> (await totals("ce",at(0),at(144),store,true)).get("118");
+  const r=await read();
+  assert.deepEqual([r.hours,r.idle,r.litres],[120,15,4000]);
+  assert.equal(r.coverage.fuel.hours,123);
+  assert.equal(r.coverage.idle.hours,123);
+  assert.equal(r.coverage.idle.estimated,true);
+  assert.equal((await totals("ce",at(0),at(144),store)).get("118").hours,120);
+  await save(80,10);
+  assert.equal((await read()).coverage.fuel.hours,null);
+});
+test("CE leaves rates unavailable for distant engine boundaries",async()=>{
+  const t=Date.parse("2026-09-02T00:00:00Z");
+  const pts=[[0,"idle",1],[8,"hours",50],[16,"hours",56],[24,"idle",3]]
+    .map(([h,k,v])=>["117",k,t+h*3600000,v]);
+  const store={read:k=>({value:pts.filter(p=>k.endsWith("-"+Math.floor(p[2]/86400000)))})};
+  const row=(await totals("ce",new Date(t),new Date(t+86400000),store,true)).get("117");
+  assert.equal(row.coverage.idle.hours,null);
+});
 test("CE daily counters span shifts, use matching engine hours and retain late readings",async()=>{
   const db=new Map(),store={read:k=>db.get(k),save:(k,value)=>db.set(k,{value})};
   const a="2026-09-01T18:30:00Z",b="2026-09-02T18:30:00Z",c="2026-09-03T02:30:00Z";

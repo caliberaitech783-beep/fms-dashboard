@@ -29,5 +29,15 @@ async function verify(equipment) {
       }))];
   });
   console.log("CE export coverage",JSON.stringify({count:fleet.length,fields:[...fields],coverage}));
+  // Mirror the dashboard's seven calendar days in IST. Report availability only.
+  const day=86400000, offset=19800000;
+  const today=Math.floor((Date.now()+offset)/day)*day-offset;
+  const totals=await require("../src/lib/oem/counters").totals("ce",
+    new Date(today-6*day),new Date(today+day-60000),undefined,true);
+  console.log("CE weekly alignment",JSON.stringify({from:new Date(today-6*day+offset).toISOString().slice(0,10),
+    machines:machines.map(({pin,alias})=>{
+      const r=totals.get(pin) || totals.get(alias) || totals.get("EC480"+pin.slice(-6));
+      return {work:r?.idle!=null && r.coverage.idle.hours>0,rate:r?.litres!=null && r.coverage.fuel.hours>0};
+    })}));
 }
 module.exports={verify};
