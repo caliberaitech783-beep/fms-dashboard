@@ -7,6 +7,20 @@ import { CategoryDashboard } from "./CategoryDashboard";
 import "./management.css";
 
 type Row = CeFleet["rows"][number];
+function latestMeter(row:Row,key:"hours"|"idle"|"litres") {
+  const sample=row.meters?.[key];
+  return sample?.[0] && Number.isFinite(Date.parse(sample[0])) && sample[1]!=null
+    ? formatDateTime(sample[0]) : "No reading";
+}
+
+function readingStatus(row:Row,from:string) {
+  if (!row.inFeed) return "Absent from Volvo";
+  if (!row.lastReading) return "No Volvo readings";
+  const stamp=formatDateTime(row.lastReading);
+  if (Date.parse(row.lastReading)<Date.parse(from+"T00:00:00+05:30")) return stamp+" · before period";
+  if (row.hours==null && row.idle==null && row.litres==null) return stamp+" · no meters";
+  return stamp;
+}
 function meterSpan(row:Row, field:"fuel"|"idle") {
   const meter=row.period.coverage?.[field];
   if (meter?.start==null || meter.end==null) return "No readings";
@@ -21,7 +35,7 @@ function engine(row: Row) {
   return row.running ? "Running" : "Off";
 }
 
-function performancePreview(rows: Row[]) {
+function performancePreview(rows: Row[],from:string) {
   const report = cePerformance(rows, false);
   const range = rows.some(row=>row.period.coverage);
   const columns = ["Door no", "Machine S/N", "Product group", "Model", "Site", "Engine hours",
@@ -35,7 +49,7 @@ function performancePreview(rows: Row[]) {
       "Engine hours": r["Machine hours"], "Working hours": r["Working (h)"], "Idle hours": r["Idle (h)"],
       "Idling (%)": r["Idle (%)"], "Fuel shifts": r["Fuel / shifts"],
       "Fuel / idle readings": [rows[i].period.coverage?.fuel.count ?? 0, rows[i].period.coverage?.idle.count ?? 0].join(" / "),
-      "Last reading": rows[i].lastReading ? formatDateTime(rows[i].lastReading) : "—",
+      "Last reading": readingStatus(rows[i],from),
     })),
   };
 }
@@ -50,7 +64,7 @@ export default function VolvoCeDashboard({ fleet, filters, onFiltersChange }: {
     (filters.contractType === "All" || filters.contractType === row.site?.contractType) &&
     (filters.modelNumber === "All" || filters.modelNumber === row.model));
   const delayed = Date.now() - Date.parse(fleet.syncedAt) > 30 * 60000;
-  const preview = performancePreview(rows);
+  const preview = performancePreview(rows,filters.dateFrom);
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-coal-700">
       <span role="status"><strong>Volvo CE</strong> · Last sync {formatDateTime(fleet.syncedAt)} · Every 15 minutes
@@ -65,10 +79,11 @@ export default function VolvoCeDashboard({ fleet, filters, onFiltersChange }: {
     {rows.length > 0 && <details className="rounded-xl border border-coal-200 bg-white p-4 text-sm">
       <summary className="cursor-pointer font-semibold">Engine status, fuel level and lifetime meters</summary>
       <div className="mt-3 overflow-auto"><table className="w-full whitespace-nowrap text-left">
-        <thead><tr>{["Door no","Engine","Fuel level","Lifetime (h)","Lifetime idle (h)","Lifetime fuel (L)","Hours / shifts","Idle / shifts","Last reading",...(rows.some(r=>r.period.coverage)?["Fuel interval","Idle interval"]:[])].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{["Door no","Engine","Fuel level","Lifetime (h)","Lifetime idle (h)","Lifetime fuel (L)","Hours / shifts","Idle / shifts","Last reading","Engine hours as of","Idle as of","Fuel as of",...(rows.some(r=>r.period.coverage)?["Fuel interval","Idle interval"]:[])].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((row,i) => <tr key={row.pin} className="border-t border-coal-100">
           {[row.equipment,engine(row),row.level == null ? "—" : row.level+"%",row.hours,row.idle,row.litres,
             preview.rows[i]["Hours / shifts"],preview.rows[i]["Idle / shifts"],preview.rows[i]["Last reading"],
+            latestMeter(row,"hours"),latestMeter(row,"idle"),latestMeter(row,"litres"),
             ...(rows.some(r=>r.period.coverage)?[meterSpan(row,"fuel"),meterSpan(row,"idle")]:[])].map((v,j) =>
               <td key={j} className="p-2">{typeof v === "number" ? v.toLocaleString("en-IN",{maximumFractionDigits:2}) : v ?? "—"}</td>)}
         </tr>)}</tbody>

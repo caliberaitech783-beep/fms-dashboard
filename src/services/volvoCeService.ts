@@ -7,6 +7,7 @@ import { ceChassis, cePin, ceRoster } from "../utils/volvoCe";
 
 interface MeterWindow { count:number; start?:number; end?:number; hours:number|null; estimated?:boolean }
 interface Machine {
+  meters?: Partial<Record<"hours"|"idle"|"litres",[string|null,number|null]>>;
   period?: { hours:number|null; idle:number|null; litres:number|null; coverage?:{idle:MeterWindow;fuel:MeterWindow} } | null;
   pin: string;
   serial: string | null;
