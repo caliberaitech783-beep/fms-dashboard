@@ -1,6 +1,18 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {append,totals}=require("../src/lib/oem/counters");
+test("VPC152 joins saved PIN, alternate PIN and chassis without counting replays",async()=>{
+  const db=new Map(),store={read:k=>db.get(k),save:(k,value)=>db.set(k,{value})};
+  const {pin,alias}=require("../src/lib/volvoCe/excavators.json").find(m=>m.alias);
+  const a="2026-09-01T00:00:00Z",b="2026-09-02T00:00:00Z";
+  await append("ce",[{id:alias,meters:{litres:[a,100]}},{id:"EC480286791",meters:{litres:[a,100]}},
+    {id:pin,meters:{litres:[b,180]}}],store,Date.parse(b));
+  const rows=await totals("ce",a,b,store,true);
+  assert.equal(rows.size,1);
+  assert.equal(rows.get(pin).litres,80);
+  assert.equal(rows.get(pin).coverage.fuel.count,2);
+  assert.equal((await totals("ce",b,"2026-09-03T00:00:00Z",store,true)).get(pin).litres,null);
+});
 test("CE aligns midnight meters using adjacent history without adding outside hours to totals",async()=>{
   const db=new Map(),store={read:k=>db.get(k),save:(k,value)=>db.set(k,{value})};
   const at=h=>new Date(Date.parse("2026-09-02T00:00:00Z")+h*3600000).toISOString();

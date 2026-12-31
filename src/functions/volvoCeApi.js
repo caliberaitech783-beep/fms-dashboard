@@ -4,6 +4,7 @@ const auth = require("../lib/authStore");
 const store = require("../lib/volvo/volvoBackgroundStore");
 const { refreshFleet, key } = require("../lib/volvoCe/sync");
 const counters = require("../lib/oem/counters");
+const {canonicalPin}=require("../lib/volvoCe/identity");
 
 async function handler(request) {
   const origins = (process.env.ALLOWED_ORIGINS || "https://fms.cmll.in").split(",").map(s => s.trim());
@@ -32,7 +33,7 @@ async function handler(request) {
     if (!snapshot) return { status: 503, headers };
     const from=request.query.get("from"), to=request.query.get("to");
     const totals=from && to ? await counters.totals("ce",from,to,undefined,request.query.get("coverage")==="1") : null;
-    const machines=snapshot.value.map(m=>({...m,period:totals?.get(m.pin) || null}));
+    const machines=snapshot.value.map(m=>({...m,period:totals?.get(canonicalPin(m.pin)) || null}));
     return { status: 200, headers, jsonBody: { machines, syncedAt: snapshot.savedAt } };
   } catch { return { status: 503, headers }; }
 }

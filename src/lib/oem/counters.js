@@ -1,5 +1,6 @@
 // Keep OEM timestamps with each counter. A successful poll is not a new measurement.
 const db = require("./background");
+const {canonicalPin}=require("../volvoCe/identity");
 const DAY = 86400000;
 const fields = ["hours","idle","litres","km"];
 const windowKey = (make,day) => "meters-"+make+"-"+day;
@@ -88,11 +89,23 @@ async function totals(make,from,to,store=db,includeCoverage=false) {
     for (const p of pts) {
       const pad=p[1]==="hours"?margin:0;
       if (p[2]<start-pad || p[2]>end+pad) continue;
-      if (!grouped.has(p[0])) grouped.set(p[0],[]);
-      grouped.get(p[0]).push(p);
+      const id=make==="ce"?canonicalPin(p[0]):p[0];
+      if (!grouped.has(id)) grouped.set(id,[]);
+      grouped.get(id).push(p);
     }
   }
   const result=new Map();
+  for (const [id,context] of grouped) {
+    if (make==="ce") {
+      // A change from chassis or alternate PIN to master PIN may replay a sample.
+      const unique=new Map();
+      for (const p of context) {
+        const k=p[1]+":"+p[2];
+        if (!unique.has(k) || p[0]===id) unique.set(k,p);
+      }
+      grouped.set(id,[...unique.values()]);
+    }
+  }
   for (const [id,context] of grouped) {
     const points=context.filter(p=>p[2]>=start && p[2]<=end);
     if (!points.length) continue;
