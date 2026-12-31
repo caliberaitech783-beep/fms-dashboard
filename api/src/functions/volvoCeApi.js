@@ -31,7 +31,7 @@ async function handler(request) {
     const snapshot = await store.read(key);
     if (!snapshot) return { status: 503, headers };
     const from=request.query.get("from"), to=request.query.get("to");
-    const totals=from && to ? await counters.totals("ce",from,to) : null;
+    const totals=from && to ? await counters.totals("ce",from,to,undefined,request.query.get("coverage")==="1") : null;
     const machines=snapshot.value.map(m=>({...m,period:totals?.get(m.pin) || null}));
     return { status: 200, headers, jsonBody: { machines, syncedAt: snapshot.savedAt } };
   } catch { return { status: 503, headers }; }

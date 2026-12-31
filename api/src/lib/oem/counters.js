@@ -9,7 +9,8 @@ async function append(make, machines, store=db, now=Date.now()) {
   for (const {id,meters} of machines) for (const field of fields) {
     const [stamp,value]=meters?.[field] || [];
     const time=Date.parse(stamp);
-    if (!id || !Number.isFinite(time) || time>now || now-time>DAY || !Number.isFinite(value) || value<0) continue;
+    // Volvo CE may deliver daily counters late. Save the original timestamp once.
+    if (!id || !Number.isFinite(time) || time>now || now-time>(make==="ce"?32:1)*DAY || !Number.isFinite(value) || value<0) continue;
     const day=Math.floor(time/DAY);
     if (!byDay.has(day)) byDay.set(day,[]);
     byDay.get(day).push([id,field,time,value]);
@@ -42,7 +43,24 @@ function delta(points,field) {
   return Math.round(value*1000)/1000;
 }
 
-async function totals(make,from,to,store=db) {
+function coverage(points) {
+  const sorted = field => points.filter(p=>p[1]===field).sort((a,b)=>a[2]-b[2]);
+  const engine=sorted("hours");
+  function meter(field) {
+    const samples=sorted(field);
+    const start=samples[0]?.[2], end=samples.at(-1)?.[2];
+    // Use observed engine readings near both meter boundaries, never interpolate.
+    const nearest=t=>engine.reduce((best,p)=>Math.abs(p[2]-t)<Math.abs(best[2]-t)?p:best,engine[0]);
+    const a=nearest(start), b=nearest(end);
+    const tolerance=Math.min(3600000,(end-start)/10);
+    const hours=a && b && a[2]<b[2] && Math.abs(a[2]-start)<=tolerance && Math.abs(b[2]-end)<=tolerance
+      ? delta(engine.filter(p=>p[2]>=a[2] && p[2]<=b[2]),"hours") : null;
+    return {count:samples.length,start,end,hours};
+  }
+  return {fuel:meter("litres"),idle:meter("idle")};
+}
+
+async function totals(make,from,to,store=db,includeCoverage=false) {
   const start=Date.parse(from), end=Date.parse(to);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start || end-start>32*DAY)
     throw Object.assign(Error("Invalid meter window"),{statusCode:400});
@@ -57,7 +75,10 @@ async function totals(make,from,to,store=db) {
   }
   return new Map([...grouped].map(([id,points])=>{
     const row=Object.fromEntries(fields.map(k=>[k,delta(points.filter(p=>p[1]===k),k)]));
-    if (row.hours==null || row.idle>row.hours) row.idle=null;
+    if (includeCoverage && make==="ce") {
+      row.coverage=coverage(points);
+      if (row.idle>row.coverage.idle.hours) row.coverage.idle.hours=null;
+    } else if (row.hours==null || row.idle>row.hours) row.idle=null;
     return [id,row];
   }));
 }

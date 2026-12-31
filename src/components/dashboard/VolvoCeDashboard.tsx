@@ -7,6 +7,13 @@ import { CategoryDashboard } from "./CategoryDashboard";
 import "./management.css";
 
 type Row = CeFleet["rows"][number];
+function meterSpan(row:Row, field:"fuel"|"idle") {
+  const meter=row.period.coverage?.[field];
+  if (meter?.start==null || meter.end==null) return "No readings";
+  const stamp=(t:number)=>formatDateTime(new Date(t).toISOString());
+  if (meter.count===1) return stamp(meter.start);
+  return stamp(meter.start)+" – "+stamp(meter.end)+(meter.hours==null?" · unmatched":" · "+meter.hours.toFixed(2)+" engine h");
+}
 function engine(row: Row) {
   if (!row.inFeed) return "Absent from feed";
   if (row.running == null || !row.engineAt) return "Unknown";
@@ -16,16 +23,18 @@ function engine(row: Row) {
 
 function performancePreview(rows: Row[]) {
   const report = cePerformance(rows, false);
+  const range = rows.some(row=>row.period.coverage);
   const columns = ["Door no", "Machine S/N", "Product group", "Model", "Site", "Engine hours",
     "Working hours", "Idle hours", "Fuel (L)", "Avg fuel (L/h)", "Work (%)", "Idling (%)",
-    "Fuel shifts", "Last reading"];
+    range ? "Fuel / idle readings" : "Fuel shifts", "Last reading"];
   return {
     ...report, columns,
-    notice: "Only measured shifts contribute. A dash means insufficient readings. The chart ranks engine hours when shift fuel is unavailable.",
+    notice: report.notice + " A dash means insufficient or unmatched readings.",
     rows: report.rows.map((r, i) => ({
       ...r, "Hours / shifts": r["Hours / shifts"], "Idle / shifts": r["Idle / shifts"], "Door no": r.Asset, "Machine S/N": r["PIN 17"], "Product group": "Excavator",
       "Engine hours": r["Machine hours"], "Working hours": r["Working (h)"], "Idle hours": r["Idle (h)"],
       "Idling (%)": r["Idle (%)"], "Fuel shifts": r["Fuel / shifts"],
+      "Fuel / idle readings": [rows[i].period.coverage?.fuel.count ?? 0, rows[i].period.coverage?.idle.count ?? 0].join(" / "),
       "Last reading": rows[i].lastReading ? formatDateTime(rows[i].lastReading) : "—",
     })),
   };
@@ -56,10 +65,11 @@ export default function VolvoCeDashboard({ fleet, filters, onFiltersChange }: {
     {rows.length > 0 && <details className="rounded-xl border border-coal-200 bg-white p-4 text-sm">
       <summary className="cursor-pointer font-semibold">Engine status, fuel level and lifetime meters</summary>
       <div className="mt-3 overflow-auto"><table className="w-full whitespace-nowrap text-left">
-        <thead><tr>{["Door no","Engine","Fuel level","Lifetime (h)","Lifetime idle (h)","Lifetime fuel (L)","Hours / shifts","Idle / shifts","Last reading"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{["Door no","Engine","Fuel level","Lifetime (h)","Lifetime idle (h)","Lifetime fuel (L)","Hours / shifts","Idle / shifts","Last reading",...(rows.some(r=>r.period.coverage)?["Fuel interval","Idle interval"]:[])].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((row,i) => <tr key={row.pin} className="border-t border-coal-100">
           {[row.equipment,engine(row),row.level == null ? "—" : row.level+"%",row.hours,row.idle,row.litres,
-            preview.rows[i]["Hours / shifts"],preview.rows[i]["Idle / shifts"],preview.rows[i]["Last reading"]].map((v,j) =>
+            preview.rows[i]["Hours / shifts"],preview.rows[i]["Idle / shifts"],preview.rows[i]["Last reading"],
+            ...(rows.some(r=>r.period.coverage)?[meterSpan(row,"fuel"),meterSpan(row,"idle")]:[])].map((v,j) =>
               <td key={j} className="p-2">{typeof v === "number" ? v.toLocaleString("en-IN",{maximumFractionDigits:2}) : v ?? "—"}</td>)}
         </tr>)}</tbody>
       </table></div>

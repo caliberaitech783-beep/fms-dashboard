@@ -5,8 +5,9 @@ import { siteFor } from "./equipmentRosterService";
 import type { DashboardFilters } from "../types/fleet";
 import { ceChassis, cePin, ceRoster } from "../utils/volvoCe";
 
+interface MeterWindow { count:number; start?:number; end?:number; hours:number|null }
 interface Machine {
-  period?: { hours:number|null; idle:number|null; litres:number|null } | null;
+  period?: { hours:number|null; idle:number|null; litres:number|null; coverage?:{idle:MeterWindow;fuel:MeterWindow} } | null;
   pin: string;
   serial: string | null;
   chassis: string | null;
@@ -56,6 +57,16 @@ export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=fal
     from:p.dateFrom+"T"+p.timeFrom+":00+05:30", to:p.dateTo+"T"+p.timeTo+":00+05:30"
   }).toString();
   const queries = [...new Set([...periods.values()].flat().map(windowKey))];
+  const ranges = new Map<string,string>();
+  if (filters.shift==="All" || filters.shift==="ALL_DAY") {
+    for (const [id,parts] of periods) {
+      if (!parts.length || parts.some((p,i)=>i>0 && (parts[i-1].dateTo!==p.dateFrom || parts[i-1].timeTo!==p.timeFrom))) continue;
+      const last=parts[parts.length-1];
+      const query=windowKey({...parts[0],dateTo:last.dateTo,timeTo:last.timeTo})+"&coverage=1";
+      ranges.set(id,query);
+      if (!queries.includes(query)) queries.unshift(query);
+    }
+  }
   if (!queries.length) queries.push("");
   const results = new Map<string, { machines: Machine[]; syncedAt:string }>();
   let next = 0;
@@ -88,7 +99,8 @@ export async function loadCeFleet(filters: DashboardFilters, allowRosterOnly=fal
       const values = shifts.flatMap(s=>s.period?.[field] ?? []);
       return values.length ? values.reduce((a,b)=>a+b,0) : null;
     };
-    const period = {hours:sum("hours"),idle:sum("idle"),litres:sum("litres")};
+    const range=results.get(ranges.get(site?.id ?? "") ?? "")?.machines.find(m=>cePin(m.pin)===pin)?.period;
+    const period = range?.coverage ? range : {hours:sum("hours"),idle:sum("idle"),litres:sum("litres")};
     return { ...machine, pin, period, shifts, inFeed: !!reading, masterPin:pin, equipment: entry.equipment, site,
       location: site?.name || entry?.location || "Unassigned", model: entry?.model || machine.model || "—" };
   });

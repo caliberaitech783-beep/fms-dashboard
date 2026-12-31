@@ -18,6 +18,20 @@ const machines=[{pin,masterPin:pin, equipment:"VPC114",location:"Gauri Pauni",in
     {date:"2026-12-20",shift:"B",period:{hours:2,idle:null,litres:null}}
   ]}] as Parameters<typeof cePerformance>[0];
 
+test("daily counters populate All Shifts without assigning fuel to individual shifts",()=>{
+  const m={...machines[0],period:{hours:15,idle:3,litres:240,coverage:{
+    idle:{hours:12,count:2},fuel:{hours:12,count:2}}},
+    shifts:machines[0].shifts.map(s=>({...s,period:{hours:4,idle:null,litres:null}}))};
+  const r=cePerformance([m],false).rows[0];
+  assert.deepEqual(["Machine hours","Working (h)","Idle (h)","Fuel (L)","Avg fuel (L/h)","Work (%)","Idle (%)"].map(k=>r[k]),[15,9,3,240,20,75,25]);
+  assert.equal(cePerformance([m],true).rows[0]["Fuel (L)"],null);
+  const unmatched={...m,period:{...m.period,coverage:{idle:{hours:null,count:2},fuel:{hours:null,count:2}}}};
+  const u=cePerformance([unmatched],false).rows[0];
+  assert.equal(u["Avg fuel (L/h)"],null);
+  assert.equal(u["Working (h)"],null);
+  assert.equal(u["Idle (h)"],3);
+});
+
 test("only paired shifts contribute to utilization and fuel rates",()=>{
   const row=cePerformance(machines,false).rows[0];
   assert.equal(row["Work (%)"],75);
