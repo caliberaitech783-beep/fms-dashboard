@@ -33,6 +33,24 @@ function normalizeDaily(row, electric = false) {
     idleHours: number(s.idleTime ?? s.engineIdleTime), fuelLitres: electric ? null : number(s.oilConsumes),
     ...(electric ? {energyCounter:number(s.cumulativeEnergyConsumption),hoursCounter:number(s.cumulativeWorkingHours),chargedKwh:number(s.charCapa),chargeCount:number(s.charTimes),energyKwh:number(s.energyConsumes),chargeHours:number(s.chargeTime)} : {}) };
 }
+function loaderReading(raw) {
+  const row = normalizeDaily(raw);
+  if (!row) return null;
+  const data = raw.static || raw.statistics || raw;
+  const counter = number(data.cumulativeOilConsumption);
+  // Zero and the fixed 32767.5 meter value occurred on days with positive hours.
+  if (!(row.fuelLitres > 0) || counter === 0 || counter === 32767.5) row.fuelLitres = null;
+  return row;
+}
+
+function loaderSummary(rows, from, to) {
+  const days = 1 + (Date.parse(to) - Date.parse(from)) / 86400000;
+  const valid = rows.filter(r => r.fuelLitres > 0 && r.engineHours > 0);
+  const complete = valid.length === days;
+  return { ...summarize(rows), fuelDays: valid.length,
+    ...(!complete ? {fuelLitres:null, fuelRate:null} : {}) };
+}
+
 function summarize(rows) {
   const sum = key => { const values = rows.map(r => r[key]).filter(Number.isFinite); return values.length ? round(values.reduce((a,b) => a+b,0)) : null; };
   const engineHours = sum("engineHours"), workingHours = sum("workingHours"), idleHours = sum("idleHours"), fuelLitres = sum("fuelLitres");
@@ -117,14 +135,14 @@ async function synchronize(options = {}) {
       });
       const fresh = rowsFrom(data)
         .filter(row => !row.public?.overallUnitSn || row.public.overallUnitSn === m.serialNumber)
-        .map(row => normalizeDaily(row,m.electric))
+        .map(row => m.dailyOnly ? loaderReading(row) : normalizeDaily(row,m.electric))
         .filter(row => row && row.date >= firstDate && row.date <= day(now) && (hasReading(row) || row.energyCounter!=null || row.hoursCounter!=null));
       if (!fresh.length) throw Object.assign(new Error("No readings"), {code:"empty"});
       const prior = await storage.loadSnapshot(m.serialNumber);
       const byDate = new Map((prior?.payload?.rows || []).map(r => [r.date, r]));
       for (const row of fresh.sort((a,b)=>a.date.localeCompare(b.date))) {
         const previous = byDate.get(row.date);
-        if (previous) for (const field of metrics) row[field] ??= previous[field] ?? null;
+        if (previous && !m.dailyOnly) for (const field of metrics) row[field] ??= previous[field] ?? null;
         if (/^LGILGP33/.test(m.serialNumber)) {
           const priorDay=byDate.get(new Date(Date.parse(row.date+"T00:00Z")-86400000).toISOString().slice(0,10));
           for (const [meter,target,max] of [["energyCounter","energyKwh",Infinity],["hoursCounter","engineHours",24]]) {
@@ -160,9 +178,9 @@ async function report(from, to, storage = store, selectedFleet = fleet) {
   return { generatedAt: new Date().toISOString(), vehicles: vehicles(selectedFleet),
     rows: selectedFleet.map((m,i) => { const snapshot = snapshots[i];
       const rows = (snapshot?.payload?.rows || []).filter(r => r.date >= from && r.date <= to && hasReading(r));
-      return { serialNumber: m.serialNumber, ...summarize(rows),
+      return { serialNumber: m.serialNumber, ...(m.dailyOnly ? loaderSummary(rows, from, to) : summarize(rows)),
         ...(m.electric ? {fuelLitres:null, fuelRate:null, ...electricTotals(rows)} : {}), daysReported: rows.length,
         lastSyncAt: snapshot?.fetchedAt || null }; }),
     notice: `${snapshots.some(s => s?.payload?.rows?.length) ? "" : "No saved readings yet. Backend daily synchronization is pending or failed. "}LiuGong daily totals only. Today may be incomplete. Missing days are not estimated; distance, km/L and driver data are unavailable. Historical coverage grows as daily data is collected.` };
 }
-module.exports = { deviceList, liveEquipment, fleet, vehicles, normalizeDaily, summarize, synchronize, report, rowsFrom };
+module.exports = { loaderReading, loaderSummary, deviceList, liveEquipment, fleet, vehicles, normalizeDaily, summarize, synchronize, report, rowsFrom };
