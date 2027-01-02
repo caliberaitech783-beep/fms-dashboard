@@ -11,6 +11,7 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
   if (!preview || preview.processing) return <p role="status">{preview?.notice || "Loading equipment readings…"}</p>;
   if (preview.error) return <p role="alert">{preview.error.message}</p>;
   const {rows,columns} = preview;
+  const loaders = filters.fleetGroup === "Payloaders";
   const ev = filters.fleetGroup === "EV";
   const yesterday = new Date(Date.now()+19800000-86400000).toISOString().slice(0,10);
   const day = filters.dateFrom < yesterday ? filters.dateFrom : yesterday;
@@ -38,7 +39,7 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
       {fields.map(key=>{
         const data = values(key);
         return <div className={panel+" flex-1 whitespace-nowrap"} key={key}><strong>{key}</strong>
-          <div className="text-2xl font-bold text-ore-700">{data.length ? fmt(data.reduce((a,b)=>a+b.value,0)) : "—"}</div>
+          <div className="text-2xl font-bold text-ore-700">{data.length ? fmt(data.reduce((a,b)=>a+b.value,0)) : loaders ? "N/A" : "—"}</div>
           <small>{data.length} of {rows.length} reporting</small></div>;
       })}
     </div>
@@ -47,7 +48,7 @@ export function CategoryDashboard({preview,filters,onFiltersChange}:{preview?:Re
         View daily energy and hours · {day}
       </button>}
     {preview.notice && <p className="text-sm text-coal-600">{preview.notice}</p>}
-    {!rows.length ? <p className={panel}>No matching equipment. Check region, site and model.</p> : <>
+    {!rows.length ? <p className={panel}>{loaders ? "No connected diesel payloaders reported for these dates and filters." : "No matching equipment. Check region, site and model."}</p> : <>
       <div className="grid gap-3 md:grid-cols-2">
         {rank && <section className={panel}><strong>Top 5 · {rank}</strong>
           {!top.length && <p className="py-8 text-center text-sm text-coal-600">No paired meter readings for this period.</p>}

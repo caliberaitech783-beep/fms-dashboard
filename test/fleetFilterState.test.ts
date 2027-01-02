@@ -125,3 +125,12 @@ test("charging energy survives report column filtering while financial charges s
   assert.equal(night.timeFrom,"21:00");
   assert.equal(night.timeTo,"05:00");
 });
+
+test("diesel payloaders open across regions with calendar days only", () => {
+  const group = applyFleetFilterChange({...selectedVolvoFilters,region:"WCL",shift:"B"}, "fleetGroup", "Payloaders");
+  assert.equal(group.company,"LiuGong");
+  assert.equal(group.region,undefined);
+  assert.equal(group.siteId,"All");
+  const period = applyFleetTimePeriod(group,{dateFrom:"2026-12-20",dateTo:"2027-01-01",timeFrom:"07:00",timeTo:"12:00"});
+  assert.deepEqual([period.dateFrom,period.dateTo,period.timeFrom,period.timeTo,period.shift],["2026-12-20","2027-01-01","00:00","23:59","All"]);
+});

@@ -9,6 +9,7 @@ export interface TimePeriodValue {
 }
 
 interface TimePeriodPickerProps extends TimePeriodValue {
+  dailyOnly?: boolean;
   onApply: (value: TimePeriodValue) => void;
 }
 
@@ -134,7 +135,7 @@ function matchingPreset(value: TimePeriodValue): PresetKey | null {
   })?.key ?? null;
 }
 
-export function TimePeriodPicker({ dateFrom, dateTo, timeFrom, timeTo, onApply }: TimePeriodPickerProps) {
+export function TimePeriodPicker({ dailyOnly, dateFrom, dateTo, timeFrom, timeTo, onApply }: TimePeriodPickerProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<TimePeriodValue>({ dateFrom, dateTo, timeFrom, timeTo });
   const [viewMonth, setViewMonth] = useState(() => new Date(parseDateKey(dateFrom).getFullYear(), parseDateKey(dateFrom).getMonth(), 1));
@@ -308,7 +309,7 @@ export function TimePeriodPicker({ dateFrom, dateTo, timeFrom, timeTo, onApply }
               </div>
             </div>
 
-            <div className="mt-2 grid grid-cols-2 gap-3 border-t border-coal-100 pt-2">
+            {!dailyOnly && <div className="mt-2 grid grid-cols-2 gap-3 border-t border-coal-100 pt-2">
               <TimeInput
                 label="Start time"
                 value={draft.timeFrom}
@@ -327,7 +328,7 @@ export function TimePeriodPicker({ dateFrom, dateTo, timeFrom, timeTo, onApply }
                   setError(null);
                 }}
               />
-            </div>
+            </div>}
 
             {error && <p className="mt-3 text-xs font-medium text-safety-red">{error}</p>}
 

@@ -33,6 +33,7 @@ export function GlobalFilters({
   onRefresh,
   refreshing,
 }: GlobalFiltersProps) {
+  const loaders = filters.fleetGroup === "Payloaders";
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -56,7 +57,7 @@ export function GlobalFilters({
             </button>)}
         </>}
         OEM
-        {[...(filters.fleetGroup === "EV" ? [] : ["All"]), ...options.companies].map(make =>
+        {[...(filters.fleetGroup === "EV" || loaders ? [] : ["All"]), ...options.companies].map(make =>
           <button key={make} aria-pressed={filters.company === make} onClick={() => setFilter("company", make as DashboardFilters["company"])}>
             {make === "All" ? "All OEMs" : make === "Case" ? "CASE" : make}
           </button>)}
@@ -83,7 +84,7 @@ export function GlobalFilters({
       </div>
       {open && (
         <div className="fleet-fields mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
-          <TimePeriodPicker
+          <TimePeriodPicker dailyOnly={loaders}
             dateFrom={filters.dateFrom}
             dateTo={filters.dateTo}
             timeFrom={filters.timeFrom}
@@ -92,9 +93,9 @@ export function GlobalFilters({
               setFilters((current) => applyFleetTimePeriod(current, period));
             }}
           />
-          <FilterSelect label="Shift" value={filters.shift} options={[{ value: "All", label: "All Shifts" }, ...SHIFT_OPTIONS.map((shift) => ({ value: shift.value, label: shift.label }))]} onChange={(value) => setFilter("shift", value as DashboardFilters["shift"])} />
-          <FilterSelect label="Region" value={filters.region ?? "WCL"} options={regionOptions} onChange={(value) => setFilter("region", value as DashboardFilters["region"])} />
-          <FilterSelect label="Site" value={filters.siteId} options={[{ value: "All", label: "All sites" }, ...options.sites.filter((site) => site.group === (filters.region ?? "WCL")).map(({ value, label }) => ({ value, label }))]} onChange={(value) => setFilter("siteId", value)} />
+          <FilterSelect label="Shift" value={filters.shift} options={loaders ? [{value:"All",label:"Daily totals"}] : [{ value: "All", label: "All Shifts" }, ...SHIFT_OPTIONS.map((shift) => ({ value: shift.value, label: shift.label }))]} onChange={(value) => setFilter("shift", value as DashboardFilters["shift"])} />
+          <FilterSelect label="Region" value={filters.region ?? (loaders ? "All" : "WCL")} options={loaders ? [{value:"All",label:"All regions"},...regionOptions] : regionOptions} onChange={(value) => setFilter("region", value === "All" ? undefined : value as DashboardFilters["region"])} />
+          <FilterSelect label="Site" value={filters.siteId} options={[{ value: "All", label: "All sites" }, ...options.sites.filter((site) => (loaders && !filters.region) || site.group === (filters.region ?? "WCL")).map(({ value, label }) => ({ value, label }))]} onChange={(value) => setFilter("siteId", value)} />
           <FilterSelect label="Model" value={filters.modelNumber} options={withAll(options.models)} onChange={(value) => setFilter("modelNumber", value)} />
           <FilterSelect label="Types of work" value={filters.contractType} options={withAll(options.contracts, "All Work Types")} onChange={(value) => setFilter("contractType", value as DashboardFilters["contractType"])} />
         </div>

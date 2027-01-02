@@ -1,6 +1,5 @@
 import type { DashboardFilters } from "../types/fleet";
 import type { ReportPreview, ReportType } from "../types/reports";
-import { loadMaster } from "./dataAccess";
 import { siteFor } from "./equipmentRosterService";
 import { fetchLiuGongReport } from "./liugongService";
 import { loadCeFleet } from "./volvoCeService";
@@ -18,16 +17,7 @@ function matches(f: DashboardFilters, site: ReturnType<typeof siteFor>, model: s
 
 export async function categoryReport(reportType: ReportType, f: DashboardFilters): Promise<ReportPreview> {
   const base = { reportType, generatedAt: new Date().toISOString() };
-  if (f.fleetGroup === "Payloaders") {
-    const rows = (await loadMaster()).filter(r => /loader|856H/i.test(r.category + " " + r.model)
-      && !/electric|\bEV\b|856\s*HE/i.test(r.category + " " + r.model) && !/^CLG856HE/i.test(r.serialNumber)
-      && (f.company === "All" || f.company.toLowerCase() === r.oem.toLowerCase())
-      && matches(f, siteFor(r.location), r.model))
-      .map(r => ({ "Door no": r.equipment, "Machine S/N": r.serialNumber, OEM:r.oem, Model:r.model, Site:r.location, "Road status":r.roadStatus }));
-    return { ...base, rows, columns:["Door no","Machine S/N","OEM","Model","Site","Road status"],
-      notice:"Equipment Master inventory only. Diesel payloader telemetry is unavailable." };
-  }
-  if (f.fleetGroup === "EV" || f.company === "LiuGong") return fetchLiuGongReport(reportType, {...f,company:"LiuGong"});
+  if (f.fleetGroup === "Payloaders" || f.fleetGroup === "EV" || f.company === "LiuGong") return fetchLiuGongReport(reportType, {...f,company:"LiuGong"});
   const onlyVolvo = f.company === "Volvo";
   const [ce, lg] = await Promise.all([
     loadCeFleet(f,onlyVolvo && reportType==="Utilization Report").catch(() => null),

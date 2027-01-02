@@ -14,6 +14,7 @@ export function applyFleetTimePeriod(
   current: DashboardFilters,
   period: FleetTimePeriod,
 ): DashboardFilters {
+  if (current.fleetGroup === "Payloaders") return { ...current, ...period, shift:"All", timeFrom:"00:00", timeTo:"23:59", timePeriodMode:"custom" };
   return { ...current, ...period, timePeriodMode: "custom" };
 }
 
@@ -33,6 +34,12 @@ export function applyFleetFilterChange<K extends keyof DashboardFilters>(
     next.siteId = "All";
     next.vehicleNumber = "";
     next.status = "All";
+    if (value === "Payloaders") {
+      const yesterday = new Date(Date.now() + 19800000 - 86400000).toISOString().slice(0,10);
+      const date = current.dateFrom < yesterday ? current.dateFrom : yesterday;
+      return liuGongDailyFilters({...next, region:undefined, dateFrom:date, dateTo:date});
+    }
+    if (current.fleetGroup === "Payloaders") next.region ??= "WCL";
   } else if (key === "region") {
     next.siteId = "All";
     next.modelNumber = "All";
@@ -44,7 +51,7 @@ export function applyFleetFilterChange<K extends keyof DashboardFilters>(
   } else if (key === "contractType") {
     if (!current.fleetGroup) next.assetCategory = "All";
     next.assetType = "All";
-    if (current.fleetGroup !== "EV") next.company = "All";
+    if (current.fleetGroup !== "EV" && current.fleetGroup !== "Payloaders") next.company = "All";
     next.modelNumber = "All";
   } else if (key === "assetCategory") {
     next.assetType = "All";

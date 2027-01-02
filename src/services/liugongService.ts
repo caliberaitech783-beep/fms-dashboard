@@ -5,7 +5,7 @@ import type { ReportPreview, ReportType } from "../types/reports";
 import { filterVehicles } from "../utils/filters";
 import { getWorkbookModelName } from "../constants/modelMake";
 const base = (import.meta.env.VITE_AUTH_API_BASE_URL ?? "https://cmll-fms-api-b3-783.azurewebsites.net/api").replace(/\/$/, "");
-interface DailyRow { dailyReference?: {date:string;energyKwh?:number;workingHours?:number;idleHours?:number}; chargingStatus?:string; gear?:string; chargeCount?:number; sessionKwh?:number; energyKwh?: number; chargedKwh?: number; chargeHours?: number; batteryPercent?: number; intervals?: number; firstReading?: string; idleSource?: string; distanceKm?: number; efficiency?: number; lifts?: number; serialNumber: string; engineHours: number | null; workingHours: number | null;
+interface DailyRow { fuelDays?: number; dailyReference?: {date:string;energyKwh?:number;workingHours?:number;idleHours?:number}; chargingStatus?:string; gear?:string; chargeCount?:number; sessionKwh?:number; energyKwh?: number; chargedKwh?: number; chargeHours?: number; batteryPercent?: number; intervals?: number; firstReading?: string; idleSource?: string; distanceKm?: number; efficiency?: number; lifts?: number; serialNumber: string; engineHours: number | null; workingHours: number | null;
   idleHours: number | null; fuelLitres: number | null; fuelRate: number | null;
   idlePercent: number | null; workPercent: number | null; daysReported: number; lastSyncAt: string | null }
 interface Payload { byShift?: {shift:string; rows:DailyRow[]}[]; start?: string; end?: string; vehicles: Vehicle[]; rows?: DailyRow[]; notice?: string; generatedAt?: string; integration?: IntegrationSource }
@@ -32,11 +32,17 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
   const columns = ["Door no", "Machine S/N", "Product group", "Model", "Site", "Engine hours", "Working hours", "Idle hours",
     "Fuel (L)", "Avg fuel (L/h)", "Work (%)", "Idling (%)", "Days reported", "Last sync"];
   const preview: ReportPreview = { reportType, generatedAt: new Date().toISOString(), columns, rows: [], oem: "LiuGong", source: "LIUGONG_NBI_LIVE", live: true };
+  const loaders = filters.fleetGroup === "Payloaders";
+  if (loaders) columns.splice(columns.indexOf("Days reported"), 0, "Fuel days");
   const custom = filters.timePeriodMode === "custom";
   const fullDay = filters.shift === "All" && (!custom || (filters.timeFrom === "00:00" && filters.timeTo === "23:59"));
   const live = !fullDay || reportType === "Shift-wise Fuel Report";
   const shift = custom && !fullDay ? "custom" : filters.shift;
   const query = new URLSearchParams({from:filters.dateFrom,to:filters.dateTo});
+  if (loaders) {
+    if (live) return {...preview,notice:"Diesel payloaders support full calendar days only."};
+    query.set("group","diesel-loaders");
+  }
   if (live) {
     query.set("shift", shift);
     if (shift === "custom") {
@@ -52,7 +58,8 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
     const data = await request("?" + query);
     if (live && !data.start) throw new Error("LiuGong shift data is unavailable.");
     const vehicles = (await applyEquipmentMaster(data.vehicles, "LiuGong")).map(v => ({ ...v, modelNumber: getWorkbookModelName(v.assetType, v.company, v.modelNumber) }));
-    const selected = filterVehicles(vehicles, filters);
+    const connected = new Set(data.rows?.filter(r => r.daysReported > 0 && r.fuelDays != null).map(r => r.serialNumber));
+    const selected = filterVehicles(vehicles, filters).filter(v => !loaders || connected.has(v.trackerId));
     const electric = selected.some(v=>v.electric);
     const onlyElectric = electric && selected.every(v=>v.electric);
     const tippers = selected.some(v=>v.electric && v.assetType==="Tipper");
@@ -81,7 +88,7 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
     const count = selected.filter(v => ((live ? bySerial.get(v.trackerId)?.intervals : bySerial.get(v.trackerId)?.daysReported) ?? 0) > 0).length;
     const coverage = count ? count + " of " + selected.length + " machines have readings." :
       live ? "No measured intervals yet. Two distinct readings inside the period are required." : "No daily readings received for these dates. Try the previous completed day.";
-    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: [coverage, tippers && "LiuGong charging values vary widely across LET600 trucks. Confirm meter scaling before comparing charged kWh. Energy used is reported separately.", tippers && live && ("LET600 meter coverage for energy used " + coverageFor("energyKwh") + ", working hours " + coverageFor("workingHours") + ", idle hours " + coverageFor("idleHours") + ". Dashes mean there are no valid meter pairs in the selected period. " + (reference ? "Daily reference columns show the OEM day indicated, separately from shift totals." : "Select a completed day with All Shifts for daily totals.")), data.notice].filter(Boolean).join(" "),
+    return { ...preview, generatedAt: data.generatedAt || preview.generatedAt, notice: loaders ? "LiuGong daily readings only. N/A means fuel is missing or unreliable for one or more selected days. Fuel totals include only machines with complete fuel data." : [coverage, tippers && "LiuGong charging values vary widely across LET600 trucks. Confirm meter scaling before comparing charged kWh. Energy used is reported separately.", tippers && live && ("LET600 meter coverage for energy used " + coverageFor("energyKwh") + ", working hours " + coverageFor("workingHours") + ", idle hours " + coverageFor("idleHours") + ". Dashes mean there are no valid meter pairs in the selected period. " + (reference ? "Daily reference columns show the OEM day indicated, separately from shift totals." : "Select a completed day with All Shifts for daily totals.")), data.notice].filter(Boolean).join(" "),
       period: { date: filters.dateFrom, shift: live ? shift : "ALL_DAY", start: data.start ?? `${filters.dateFrom}T00:00:00+05:30`,
         end: data.end ?? `${filters.dateTo}T23:59:59+05:30`, timezone: "Asia/Kolkata" },
       rows: groups.flatMap(group => selected.map(v => { const r = group.rows.find(item=>item.serialNumber===v.trackerId); return {
@@ -90,11 +97,12 @@ export async function fetchLiuGongReport(reportType: ReportType, filters: Dashbo
         "Door no": v.doorNumber ?? null, "Machine S/N": v.trackerId, "Product group": v.assetType === "Loader" ? "Pay Loader" : v.electric ? "Electric Tipper" : v.assetCategory === "Truck" ? "Mining Truck" : "Excavator",
         Model: v.modelNumber, Site: v.siteName || null, "Engine hours": r?.engineHours ?? null,
         "Working hours": r?.workingHours ?? null, "Idle hours": r?.idleHours ?? null,
+        ...(loaders ? {"Fuel days":r?.fuelDays ?? 0} : {}),
         ...(electric ? {"Energy used (kWh)":r?.energyKwh ?? null,
           ...(tippers ? {"Charge events":r?.chargeCount ?? null,...(live ? {"Charging status":r?.chargingStatus ?? null,"Gear":r?.gear ?? null,"Per charge (kWh)":r?.sessionKwh ?? null} : {})} : {}),
           ...(live || tippers ? {"Charged (kWh)":r?.chargedKwh ?? null} : {}),
           ...(live ? {"Battery (%)":r?.batteryPercent ?? null} : {"Charging (h)":r?.chargeHours ?? null})} : {}),
-        ...(!onlyElectric ? {"Fuel (L)": v.electric ? null : r?.fuelLitres ?? null, "Avg fuel (L/h)": v.electric ? null : r?.fuelRate ?? null} : {}),
+        ...(!onlyElectric ? {"Fuel (L)": v.electric ? null : r?.fuelLitres ?? (loaders ? "N/A" : null), "Avg fuel (L/h)": v.electric ? null : r?.fuelRate ?? (loaders ? "N/A" : null)} : {}),
         "Work (%)": r?.workPercent ?? null, "Idling (%)": r?.idlePercent ?? null,
         ...(live ? {
           "Distance (km)":r?.distanceKm ?? null, ...(!onlyElectric ? {"km/L":v.electric ? null : r?.efficiency ?? null} : {}), "Lifts":r?.lifts ?? null,

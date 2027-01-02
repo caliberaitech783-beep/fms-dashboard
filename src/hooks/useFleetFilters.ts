@@ -42,7 +42,7 @@ const makes = {
   Trucks: ["Volvo", "Scania", "LiuGong", "Eicher"],
   Excavators: ["Volvo", "LiuGong"],
   EV: ["LiuGong"],
-  Payloaders: [],
+  Payloaders: ["LiuGong"],
   "Other equipment": ["Case"],
   All: ["Volvo", "Scania", "LiuGong", "Eicher", "Case"],
 };
@@ -97,7 +97,7 @@ export function useFleetFilters(management: boolean) {
       contracts: uniqueSorted(sites.map((site) => site.contractType)),
       categories: ["Truck", "HEMM"],
       assetTypes: uniqueSorted(categoryVehicles.map((vehicle) => vehicle.assetType)),
-      companies: [...new Set([...availableCompanies, ...typeVehicles.map(v => v.company)])],
+      companies: filters.fleetGroup === "Payloaders" ? makes.Payloaders : [...new Set([...availableCompanies, ...typeVehicles.map(v => v.company)])],
       models: uniqueSorted(companyVehicles.map((vehicle) => vehicle.modelNumber)),
       statuses: uniqueSorted(companyVehicles.map((vehicle) => vehicle.status)),
     };

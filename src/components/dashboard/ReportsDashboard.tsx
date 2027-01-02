@@ -169,7 +169,7 @@ export function ReportsDashboard({
   const group = filters.fleetGroup ?? "All";
   const oem = selectedReport === "LiuGong Report" ? "LiuGong" : (selectedReport === "CASE Report" || selectedReport === "CASE Analytics") ? "Case" : selectedReport === "Eicher Report" ? "Eicher" : null;
   const incompatible = oem && group !== "All" && (oem === "Case" ? group !== "Other equipment" :
-    oem === "Eicher" ? group !== "Trucks" : group === "Other equipment" || group === "Payloaders");
+    oem === "Eicher" ? group !== "Trucks" : group === "Other equipment");
   const needsOem = Boolean(oem && (filters.company !== oem || incompatible));
   useEffect(() => {
     if (needsOem && oem) onFiltersChange?.({ ...filters, company:oem, modelNumber:"All",
@@ -182,7 +182,7 @@ export function ReportsDashboard({
     ["driver-standstill","fuel-summary","shift-wise-fuel","vehicle-efficiency",...(filters.company === "LiuGong" ? ["liugong"] : [])];
   const titleFor = (id:string, label:string) => group === "EV" && id === "liugong" ? "EV energy & charging" :
     group === "EV" && id === "shift-wise-fuel" ? "Shift-wise EV energy" :
-    group === "Payloaders" && id === "utilization" ? "Payloader inventory" :
+    group === "Payloaders" && id === "utilization" ? "Diesel payloader performance" :
     group === "Excavators" && id === "utilization" ? filters.company==="Volvo" ? "Volvo CE excavator performance" : "Excavator overview" : label;
   const reportTitle = activeItem && titleFor(activeItem.id,activeItem.name);
   const hasReportData = Boolean(preview?.rows.length && (preview.oem !== "LiuGong" || preview.rows.some(row => Number(row["Intervals"] ?? row["Days reported"]) > 0)));

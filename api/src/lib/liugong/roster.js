@@ -2,6 +2,12 @@ const fleet = require("./fleet.json");
 const { key, equipmentSite, equipmentOem } = require("../vehicles/equipmentRoster");
 const door = value => key(value).replace(/^(HP|LPC)0+(\d+)$/, "$1$2");
 
+// Exact serials with verified daily access, independent of the live device list.
+const dailyLoaders = new Set([
+  "LGI856HZCNN150082", "LGI856HZCRN550674", "LGI856HZVRN750687",
+  "LGI856HZHRNB50906", "LGI856HZVRN750690", "LGI856TZCTN650224",
+]);
+
 // Match the verified EV models by chassis family, retaining the master's site and door.
 function electricModel(row) {
   const sn = key(row.serialNumber);
@@ -30,6 +36,7 @@ function reportingEquipment(rows) {
     };
   });
   return [...rows.filter(row => !matched.has(row)).map(row => {
+    if (dailyLoaders.has(key(row.serialNumber))) return {...row,serialNumber:key(row.serialNumber),category:"PAY LOADER"};
     const ev = electricModel(row);
     return ev ? {...row,...ev,serialNumber:key(row.serialNumber),oem:"LiuGong"} : row;
   }), ...subscriptions].filter(row => row.subscription !== "Not subscribed");
@@ -38,8 +45,9 @@ function reportingEquipment(rows) {
 function subscribedFleet(rows) {
   const verified = new Set(fleet.map(machine=>machine.serialNumber));
   return reportingEquipment(rows).filter(row => equipmentOem(row) === "LiuGong" &&
-    (verified.has(row.serialNumber) || electricModel(row) || row.subscription === "Subscribed")).map(row => ({
+    (dailyLoaders.has(row.serialNumber) || verified.has(row.serialNumber) || electricModel(row) || row.subscription === "Subscribed")).map(row => ({
     serialNumber: row.serialNumber, doorNumber: row.equipment, model: row.model,
+    dailyOnly: dailyLoaders.has(row.serialNumber),
     electric: Boolean(electricModel(row)),
     productGroup: row.category === "PAY LOADER" ? "Pay Loader" : /truck|haul/i.test(row.category) || row.serialNumber.startsWith("LGI") ? "Mining Truck" : "Excavator",
     location: row.location, siteId: equipmentSite(row)?.id || null, siteName: row.location,

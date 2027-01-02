@@ -20,8 +20,11 @@ async function handler(request) {
     auth.assertTokenForUser(payload, actor);
     if (!["Super Admin", "Management", "Fleet Manager"].includes(actor.role)) return { status: 403, headers };
     const from = request.query.get("from"), to = request.query.get("to");
-    const fleet = subscribedFleet(await listEquipment());
+    const machines = subscribedFleet(await listEquipment());
     const shift = request.query.get("shift");
+    const loaders = request.query.get("group") === "diesel-loaders";
+    const fleet = machines.filter(m => loaders ? m.dailyOnly : !m.dailyOnly || (!shift && !from && !to));
+    if (loaders && shift) return {status:400,headers,jsonBody:{message:"Diesel loaders support daily reports only."}};
     if (shift) {
       const ranges=live.windows(from,to,shift,request.query.get("start"),request.query.get("stop"));
       return {status:200,headers,jsonBody:await live.report(ranges,fleet)};
@@ -48,7 +51,7 @@ async function handler(request) {
 app.http("liugongFleet", { route: "integrations/liugong/vehicles", authLevel: "anonymous", methods: ["GET", "OPTIONS"], handler });
 app.timer("liugongLiveSync", {schedule:"0 */5 * * * *", runOnStartup:true, useMonitor:true,
   handler:async (_timer,context)=>{
-    const counts=await live.collect(subscribedFleet(await listEquipment()));
+    const counts=await live.collect(subscribedFleet(await listEquipment()).filter(m=>!m.dailyOnly));
     context.log("LiuGong live collection",counts);
   }
 });
